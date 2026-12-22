@@ -11,7 +11,7 @@ export type ZoneView = { measureInWindow: (cb: (x: number, y: number, w: number,
 export type ZoneRef = (key: string) => (view: ZoneView | null) => void
 
 /** How much of each stacked card shows: its corner index. */
-const REVEAL = 15
+const REVEAL = 17
 const { w: MELD_W, h: MELD_H } = CARD_SIZE.meld
 export const ON_FELT = '#F4EFE2'
 export const ON_FELT_MUTED = 'rgba(244,239,226,0.68)'
