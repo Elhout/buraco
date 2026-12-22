@@ -324,7 +324,6 @@ The club plays the "Professional" variant with Direct closing and the Makart opt
 - A player takes a morto only by playing **all** the cards in hand **"on the fly"**: everything melded, no discard. Running out by discarding the last card does **not** give the morto.
 - To take the morto the team must already have **at least one buraco**.
 - The player picks up the morto and keeps playing with it in the same turn.
-- A team may take both mortos if the other team has not taken the second one yet.
 
 **Closing the hand (Direct)**
 - After the team has taken its morto, a player closes by playing all their cards **on the fly** (no discard).
@@ -346,9 +345,15 @@ The club plays the "Professional" variant with Direct closing and the Makart opt
 
 Each hand's two team scores become one round of the linked scoreboard game (no PIN, entered by the server). The game ends at the club target (2,000) with the usual "end game or keep playing" question. The exact-cut bonus does not exist online.
 
-**Still to confirm**
-- Ace: low (A 2 3), high (Q K A), or both? (No wrap-around K A 2.)
-- The "75 points rule" (from 1,000 points on, a team must score at least 75 in a hand or lose 20, rising by 20 each miss): use it or not?
+**Also agreed**
+- Ace: low (A 2 3) or high (Q K A), never wrap-around (K A 2). With two aces, one run can hold both ends (A … K A).
+- **75 points rule** (on): a team that starts a hand with 1,000+ points must score at least 75 in that hand. Missing it costs 20 points, and the minimum rises by 20 for its next hand (95, 115, …) until met; meeting it resets the minimum to 75.
+
+**Engine details** (our choices where the variant is silent; change on request)
+- The discard pile starts with one card turned up; the stock is the remaining 37 cards.
+- Each team takes at most one morto. Once a team has its morto, emptying a hand on the fly closes the hand.
+- Discarding your last card is never allowed (Direct): after a play a player keeps at least 2 cards (so they can still discard) or none (on the fly). A turn's melds can be sent together so the cards in between don't count.
+- If the stock runs out, an untaken morto becomes the stock; when none is left, the hand ends without a closing bonus.
 
 ### Build phases
 0. Rules spec (this section).
