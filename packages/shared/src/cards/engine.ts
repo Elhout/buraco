@@ -192,7 +192,7 @@ function discard(s: HandState, seat: Seat, card: number): HandState {
     hands: withHand(
       s,
       seat,
-      hand.filter((id, i) => i !== hand.indexOf(card)),
+      hand.filter((id) => id !== card),
     ),
     discard: [...s.discard, card],
     turn: nextSeat(seat),
