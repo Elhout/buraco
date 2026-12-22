@@ -428,6 +428,10 @@ verify_jwt = false
 # Verifies the user's JWT itself (auth.getUser) so the error shape stays consistent.
 verify_jwt = false
 
+[functions.card-table]
+# Verifies the user's JWT itself (auth.getUser) so the error shape stays consistent.
+verify_jwt = false
+
 [functions.manage-accounts]
 # Verifies the caller's JWT itself (auth.getUser); the permission check is assert_account_admin.
 verify_jwt = false

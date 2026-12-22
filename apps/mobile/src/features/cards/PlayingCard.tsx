@@ -1,7 +1,7 @@
 import { cards } from '@buraco/shared'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { color, font, radius } from '@/theme/tokens'
-import { SUIT_SYMBOL, rankLabel } from './practice'
+import { SUIT_SYMBOL, rankLabel } from './model'
 
 /**
  * Our own card face: paper card, rank in the corner, a big suit in the middle. Red suits use the

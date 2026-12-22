@@ -8,8 +8,32 @@
     "start": "Start a practice game"
   },
   "online": {
-    "title": "Club tables: coming next",
-    "body": "Play with club members online, each on their own phone, with the score added to the scoreboard."
+    "title": "Club tables",
+    "body": "Play with club members, each on their own phone. Every move is checked by the server.",
+    "none": "No open tables. Open one and invite three members.",
+    "new": "Open a new table",
+    "waiting_one": "Waiting for {{n}} player",
+    "waiting_other": "Waiting for {{n}} players",
+    "playing": "Playing · A {{a}} – {{b}} B",
+    "yourTable": "Your table: tap to open",
+    "lobbyTitle": "Pick your seat",
+    "lobbyBody": "Partners sit opposite each other. When all four seats are taken, anyone at the table can start.",
+    "seat": "Team {{team}}",
+    "sitHere": "Sit here",
+    "moveHere": "Move here",
+    "start": "Start the game",
+    "waitingFor_one": "Waiting for {{n}} more player",
+    "waitingFor_other": "Waiting for {{n}} more players",
+    "leave": "Leave the table",
+    "end": "End table",
+    "endTitle": "End this table?",
+    "endBody": "The game stops for all four players and can't be continued.",
+    "closed": "This table was closed.",
+    "notFound": "This table doesn't exist or isn't in your club.",
+    "inProgress": "A game is being played at this table",
+    "score": "Score: A {{a}} – {{b}} B",
+    "backToCards": "Back to Cards",
+    "reconnecting": "Reconnecting… the table may be out of date."
   },
   "rules": {
     "title": "Rules (Professional, Direct, Makart)",
@@ -23,24 +47,23 @@
     "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20."
   },
   "seats": {
-    "you": "You",
     "left": "Left",
     "partner": "Partner",
     "right": "Right"
   },
   "table": {
-    "us": "Us (A)",
-    "them": "Them (B)",
+    "us": "Us ({{team}})",
+    "them": "Them ({{team}})",
     "noMelds": "No combinations yet",
     "addHere": "Add the selected cards here",
     "clean": "Clean buraco",
     "dirty": "Dirty buraco"
   },
   "status": {
-    "botTurn": "{{name}} is playing…",
     "draw": "Your turn: draw a card or take the pile",
     "play": "Select cards to lay down, or one card to discard",
-    "confirm": "Lay down your plan, or keep adding"
+    "confirm": "Lay down your plan, or keep adding",
+    "othersTurn": "{{name}} is playing…"
   },
   "yourHand_one": "Your hand · {{n}} card",
   "yourHand_other": "Your hand · {{n}} cards",
@@ -76,7 +99,10 @@
     "not_your_meld": "You can only add to your team's combinations.",
     "keep_two_cards": "Keep at least two cards (you can't discard your last one), or play them all out.",
     "need_buraco": "Your team needs a buraco before you can play out all your cards.",
-    "empty_play": "Select some cards first."
+    "empty_play": "Select some cards first.",
+    "conflict": "The table changed before your move arrived. Look again and retry.",
+    "failed": "Couldn't reach the server. Check your connection and try again.",
+    "not_full": "All four seats must be taken to start."
   },
   "result": {
     "youWin": "You win the game!",
@@ -95,5 +121,19 @@
     "total": "Total",
     "nextHand": "Next hand",
     "playAgain": "Play again"
+  },
+  "practiceSeats": {
+    "0": "You",
+    "1": "Computer 1",
+    "2": "Your partner",
+    "3": "Computer 2"
+  },
+  "last": {
+    "draw": "{{name}} drew a card",
+    "take_one": "{{name}} took the pile ({{n}} card)",
+    "take_other": "{{name}} took the pile ({{n}} cards)",
+    "play_one": "{{name}} laid down {{n}} card",
+    "play_other": "{{name}} laid down {{n}} cards",
+    "discard": "{{name}} discarded {{card}}"
   }
 }

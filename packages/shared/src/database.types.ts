@@ -7,6 +7,155 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      card_hands: {
+        Row: {
+          table_id: string
+          seat: number
+          user_id: string
+          cards: number[]
+          version: number
+        }
+        Insert: {
+          table_id: string
+          seat: number
+          user_id: string
+          cards?: number[]
+          version: number
+        }
+        Update: {
+          table_id?: string
+          seat?: number
+          user_id?: string
+          cards?: number[]
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_hands_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_hands_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_table_seats: {
+        Row: {
+          table_id: string
+          seat: number
+          user_id: string
+          joined_at: string
+        }
+        Insert: {
+          table_id: string
+          seat: number
+          user_id: string
+          joined_at?: string
+        }
+        Update: {
+          table_id?: string
+          seat?: number
+          user_id?: string
+          joined_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_table_seats_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_table_seats_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_table_secrets: {
+        Row: {
+          table_id: string
+          state: Json
+        }
+        Insert: {
+          table_id: string
+          state: Json
+        }
+        Update: {
+          table_id?: string
+          state?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_table_secrets_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: true
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_tables: {
+        Row: {
+          id: string
+          club_id: string
+          created_by: string
+          status: string
+          view: Json | null
+          winner: string | null
+          version: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          club_id: string
+          created_by: string
+          status?: string
+          view?: Json | null
+          winner?: string | null
+          version?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          club_id?: string
+          created_by?: string
+          status?: string
+          view?: Json | null
+          winner?: string | null
+          version?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_tables_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_tables_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_messages: {
         Row: {
           id: string
@@ -1167,6 +1316,7 @@ export type Database = {
       confirm_result: { Args: { p_game_id: string; p_pin?: string }; Returns: Json }
       confirm_round: { Args: { p_round_id: string; p_pin?: string }; Returns: Json }
       continue_game: { Args: { p_game_id: string }; Returns: Json }
+      create_card_table: { Args: { p_club_id: string }; Returns: string }
       create_club: { Args: { p_name: string }; Returns: string }
       create_game: { Args: { p_club_id: string; p_seats: Json; p_mode?: Database['public']['Enums']['game_mode'] }; Returns: string }
       create_ghost_game: { Args: { p_club_id: string; p_seats: Json }; Returns: string }
@@ -1175,6 +1325,7 @@ export type Database = {
       dispute_round: { Args: { p_round_id: string }; Returns: undefined }
       edit_match_result: { Args: { p_match_id: string; p_result: Database['public']['Enums']['match_result']; p_points_a: number; p_points_b: number; p_reason: string }; Returns: undefined }
       edit_round_scores: { Args: { p_round_id: string; p_team_a: number; p_team_b: number }; Returns: undefined }
+      end_card_table: { Args: { p_table_id: string }; Returns: undefined }
       end_continued_game: { Args: { p_game_id: string }; Returns: Json }
       end_game: { Args: { p_game_id: string }; Returns: undefined }
       ensure_membership: { Args: Record<PropertyKey, never>; Returns: string }
@@ -1185,6 +1336,7 @@ export type Database = {
       is_club_admin: { Args: { p_club_id: string }; Returns: boolean }
       is_club_member: { Args: { p_club_id: string }; Returns: boolean }
       join_club: { Args: { p_code: string }; Returns: string }
+      leave_card_table: { Args: { p_table_id: string }; Returns: undefined }
       reassign_scorekeeper: { Args: { p_game_id: string; p_seat: number }; Returns: undefined }
       register_device: { Args: { p_token: string; p_platform: string }; Returns: undefined }
       register_web_push: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: undefined }
@@ -1205,6 +1357,7 @@ export type Database = {
       set_member_role: { Args: { p_club_id: string; p_user_id: string; p_role: Database['public']['Enums']['club_role'] }; Returns: undefined }
       set_pin: { Args: { p_pin: string }; Returns: undefined }
       shares_club_with: { Args: { p_user_id: string }; Returns: boolean }
+      sit_card_table: { Args: { p_table_id: string; p_seat: number }; Returns: undefined }
       start_round: { Args: { p_tournament_id: string; p_matches: Json; p_byes?: string[] }; Returns: string }
       start_tournament: { Args: { p_tournament_id: string }; Returns: undefined }
       submit_round: { Args: { p_game_id: string; p_team_a: number; p_team_b: number; p_cut_seats?: number[]; p_client_id?: string }; Returns: string }

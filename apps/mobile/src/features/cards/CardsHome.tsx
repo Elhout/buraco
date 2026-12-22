@@ -4,8 +4,8 @@ import { StyleSheet, View } from 'react-native'
 import { Button, Card, Screen, SectionTitle, Stack, Text } from '@/components/ui'
 import { formatNumber } from '@/lib/format'
 import { color, space } from '@/theme/tokens'
+import { OnlineTables } from './OnlineTables'
 import { PlayingCard } from './PlayingCard'
-import { PRACTICE_TARGET } from './practice'
 import { cards } from '@buraco/shared'
 
 const SHOWCASE = [cards.cardId(1, 'S', 0), cards.cardId(13, 'H', 0), cards.cardId(2, 'D', 0)]
@@ -15,6 +15,7 @@ export function CardsHome() {
   const { t } = useTranslation('cards')
   return (
     <Screen title={t('title')} subtitle={t('subtitle')}>
+      <OnlineTables />
       <Card>
         <Stack gap={space.md}>
           <View style={styles.fan}>
@@ -26,17 +27,9 @@ export function CardsHome() {
           </View>
           <Text variant="title">{t('practice.title')}</Text>
           <Text variant="body" tone={color.inkMuted}>
-            {t('practice.body', { n: formatNumber(PRACTICE_TARGET) })}
+            {t('practice.body', { n: formatNumber(cards.MATCH_TARGET) })}
           </Text>
           <Button label={t('practice.start')} size="lg" block onPress={() => router.push('/cards/practice')} />
-        </Stack>
-      </Card>
-      <Card>
-        <Stack gap={space.xs}>
-          <Text variant="bodyStrong">{t('online.title')}</Text>
-          <Text variant="body" tone={color.inkMuted}>
-            {t('online.body')}
-          </Text>
         </Stack>
       </Card>
       <SectionTitle>{t('rules.title')}</SectionTitle>

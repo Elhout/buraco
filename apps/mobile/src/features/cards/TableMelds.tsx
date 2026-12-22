@@ -4,30 +4,32 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui'
 import { color, radius, space, teamColor } from '@/theme/tokens'
 import { PlayingCard } from './PlayingCard'
-import { type CardTeam, type Staged, displayOrder, stagedPlayValid } from './practice'
+import { type CardTeam, type Staged, displayOrder, stagedPlayValid } from './model'
 
 /**
  * One team's combinations on the table. On your team's side, tapping a combination adds your
  * selected cards to it (planned until you confirm); planned new combinations show dashed.
  */
 export function TableMelds({
-  hand,
+  melds: all,
   team,
+  label,
   staged,
   onAddTo,
 }: {
-  hand: cards.HandState
+  melds: readonly cards.TableMeld[]
   team: CardTeam
+  label: string
   staged?: Staged
   onAddTo?: (meldId: number) => void
 }) {
   const { t } = useTranslation('cards')
-  const melds = hand.melds.filter((m) => m.team === team)
+  const melds = all.filter((m) => m.team === team)
   const planned = (staged ?? []).filter((p) => p.meld === 'new')
   return (
     <View style={[styles.area, { borderColor: teamColor(team) }]}>
       <Text variant="label" tone={teamColor(team)}>
-        {t(team === 'A' ? 'table.us' : 'table.them')}
+        {label}
       </Text>
       {melds.length === 0 && planned.length === 0 ? (
         <Text variant="caption" tone={color.inkFaint}>
@@ -48,7 +50,7 @@ export function TableMelds({
               accessibilityLabel={onAddTo ? t('table.addHere') : undefined}
               style={({ pressed }) => [
                 styles.meld,
-                adding && (stagedPlayValid(hand, adding) ? styles.plannedOk : styles.plannedBad),
+                adding && (stagedPlayValid(all, adding) ? styles.plannedOk : styles.plannedBad),
                 pressed && styles.pressed,
               ]}>
               <View style={styles.cards}>
@@ -67,7 +69,7 @@ export function TableMelds({
           )
         })}
         {planned.map((p, i) => (
-          <View key={`p${i}`} style={[styles.meld, stagedPlayValid(hand, p) ? styles.plannedOk : styles.plannedBad]}>
+          <View key={`p${i}`} style={[styles.meld, stagedPlayValid(all, p) ? styles.plannedOk : styles.plannedBad]}>
             <View style={styles.cards}>
               {displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').map((id, j) => (
                 <View key={id} style={j > 0 && styles.overlap}>

@@ -9,7 +9,8 @@
     "db:types": "pnpm --filter @buraco/db-tests gen:types",
     "format": "prettier --write \"apps/mobile/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"supabase/functions/**/*.ts\"",
     "format:check": "prettier --check \"apps/mobile/src/**/*.{ts,tsx}\" \"packages/*/src/**/*.ts\" \"supabase/functions/**/*.ts\"",
-    "db:types:linked": "supabase gen types typescript --linked --schema public > packages/shared/src/database.types.ts"
+    "db:types:linked": "supabase gen types typescript --linked --schema public > packages/shared/src/database.types.ts",
+    "cards:sync": "node packages/shared/scripts/sync-cards.mjs"
   },
   "devDependencies": {
     "prettier": "^3.9.10"

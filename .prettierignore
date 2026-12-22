@@ -5,3 +5,4 @@ coverage
 packages/shared/src/database.types.ts
 supabase/.temp
 *.md
+supabase/functions/_shared/cards

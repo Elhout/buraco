@@ -21,6 +21,10 @@ export const qk = {
   stats: (clubId: string) => ['club', clubId, 'stats'] as const,
   chat: (clubId: string) => ['club', clubId, 'chat'] as const,
 
+  cardTables: (clubId: string) => ['club', clubId, 'cardTables'] as const,
+  cardTable: (tableId: string) => ['cardTable', tableId] as const,
+  cardHand: (tableId: string) => ['cardTable', tableId, 'hand'] as const,
+
   tournaments: (clubId: string) => ['club', clubId, 'tournaments'] as const,
   tournament: (tournamentId: string) => ['tournament', tournamentId] as const,
 } as const

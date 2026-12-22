@@ -138,6 +138,7 @@ function RootNavigator() {
           <Stack.Screen name="profile" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="club/settings" options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="player/[id]" options={{ animation: 'slide_from_right' }} />
+          <Stack.Screen name="cards/table/[id]" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>
       </Stack>
     </LocaleProvider>
