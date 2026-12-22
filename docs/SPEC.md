@@ -290,7 +290,7 @@ Rules
 - Game-started and tournament pushes are per-user toggles in Profile.
 - Message text is sent in the recipient's language.
 
-## Cards tab: playable Buraco (planned)
+## Cards tab: playable Buraco
 
 A new tab where four club members play Buraco on their own phones. Everything above stays as it is; each card game drives a normal scoreboard game, so live score, history, stats and notifications keep working. Status: rules agreed (Phase 0), not built yet.
 
@@ -358,7 +358,7 @@ Each hand's two team scores become one round of the linked scoreboard game (no P
 ### Build phases
 0. Rules spec (this section).
 1. Rules engine in `packages/shared` (pure TypeScript, deterministic, heavily tested; bot-vs-bot simulations).
-2. Practice mode: one player against three computer players, fully on the phone.
+2. Practice mode (built): you and a computer partner against two computer players, fully on the phone, no sign-in. Hands repeat to 2,000 with the 75 points rule. Cards tab home + `/cards/practice` (`apps/mobile/src/features/cards`).
 3. Online tables: server-authoritative moves (an Edge Function runs the shared engine and saves with a version check), hidden hands protected by RLS (a player reads only their own hand; the deck is server-only), Realtime for the table.
 4. Score link: each hand becomes a round of a normal scoreboard game.
 5. Protection: on Android, screenshots and screen sharing are blocked on the table screen; browsers (iPhone web, computers) cannot detect either, so those players show an "unprotected device" badge and "left the game screen" alerts go to the table and the game log. A club setting can limit tables to protected devices. A native iPhone app (needs an Apple Developer account) can later detect screenshots and recording.

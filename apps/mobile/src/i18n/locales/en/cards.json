@@ -1,0 +1,99 @@
+{
+  "title": "Cards",
+  "subtitle": "Play Buraco in the app",
+  "back": "Back",
+  "practice": {
+    "title": "Practice",
+    "body": "You and a computer partner against two computer players. First team to {{n}} wins. Nothing is saved or shared.",
+    "start": "Start a practice game"
+  },
+  "online": {
+    "title": "Club tables: coming next",
+    "body": "Play with club members online, each on their own phone, with the score added to the scoreboard."
+  },
+  "rules": {
+    "title": "Rules (Professional, Direct, Makart)",
+    "deck": "Two decks, no jokers: 104 cards. 11 cards each and two mortos of 11.",
+    "turn": "Each turn: draw from the stock or take the whole discard pile, lay down if you can, then discard one card.",
+    "melds": "Combinations: 3 or more of the same suit in a row (a run), or 3 or more of the same value (a set). Only the 2 is wild, at most one per combination. Aces play low or high.",
+    "buraco": "7 or more cards make a buraco: clean +200 (no wild), dirty +100. A buraco of seven 2s wins the game.",
+    "morto": "Direct: play all your cards without discarding to take your team's morto. You need a buraco first. You can never discard your last card.",
+    "makart": "Makart: with one card in hand you can't take a discard pile of one card.",
+    "points": "Cards: 3 to 7 = 5, 8 to K and the 2 = 10, ace = 15. Closing +100; never taking the morto −100; cards left in hand count against you.",
+    "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20."
+  },
+  "seats": {
+    "you": "You",
+    "left": "Left",
+    "partner": "Partner",
+    "right": "Right"
+  },
+  "table": {
+    "us": "Us (A)",
+    "them": "Them (B)",
+    "noMelds": "No combinations yet",
+    "addHere": "Add the selected cards here",
+    "clean": "Clean buraco",
+    "dirty": "Dirty buraco"
+  },
+  "status": {
+    "botTurn": "{{name}} is playing…",
+    "draw": "Your turn: draw a card or take the pile",
+    "play": "Select cards to lay down, or one card to discard",
+    "confirm": "Lay down your plan, or keep adding"
+  },
+  "yourHand_one": "Your hand · {{n}} card",
+  "yourHand_other": "Your hand · {{n}} cards",
+  "sortByRank": "Sort by value",
+  "sortBySuit": "Sort by suit",
+  "actions": {
+    "draw": "Draw",
+    "take": "Take the pile ({{n}})",
+    "meld": "New combination",
+    "layDown": "Lay down",
+    "clear": "Undo plan",
+    "discard": "Discard"
+  },
+  "handNo": "Hand {{n}}",
+  "target": "to {{n}}",
+  "cardsLeft_one": "{{n}} card",
+  "cardsLeft_other": "{{n}} cards",
+  "stock": "Stock",
+  "discard": "Pile · {{n}}",
+  "mortos": "Mortos",
+  "mortoStatus": "Us: {{us}} · Them: {{them}}",
+  "taken": "taken",
+  "notTaken": "not yet",
+  "errors": {
+    "hand_over": "The hand is over.",
+    "not_your_turn": "Wait for your turn.",
+    "draw_first": "Draw a card or take the pile first.",
+    "already_drew": "You already drew this turn.",
+    "discard_empty": "The pile is empty.",
+    "makart": "Makart: with one card you can't take a pile of one card.",
+    "not_in_hand": "That card isn't in your hand.",
+    "invalid_meld": "That isn't a valid combination.",
+    "not_your_meld": "You can only add to your team's combinations.",
+    "keep_two_cards": "Keep at least two cards (you can't discard your last one), or play them all out.",
+    "need_buraco": "Your team needs a buraco before you can play out all your cards.",
+    "empty_play": "Select some cards first."
+  },
+  "result": {
+    "youWin": "You win the game!",
+    "theyWin": "They win the game",
+    "weClosed": "We closed the hand",
+    "theyClosed": "They closed the hand",
+    "stockOut": "The stock ran out",
+    "twos": "A buraco of 2s wins the game at once.",
+    "melded": "Cards on the table",
+    "buracos": "Buracos",
+    "closing": "Closing",
+    "noMorto": "No morto",
+    "inHand": "Cards in hand",
+    "minimum": "Under the minimum",
+    "hand": "This hand",
+    "total": "Total",
+    "nextHand": "Next hand",
+    "playAgain": "Play again"
+  }
+}

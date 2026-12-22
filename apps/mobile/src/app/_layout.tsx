@@ -124,6 +124,8 @@ function RootNavigator() {
         <Stack.Screen name="index" />
         {/* Quick game calculator: no sign-in, open in every stage. */}
         <Stack.Screen name="quick" options={{ animation: 'slide_from_bottom' }} />
+        {/* Cards practice against the computer: on this phone only, no sign-in needed. */}
+        <Stack.Screen name="cards/practice" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
         <Stack.Protected guard={stage === 'signedOut'}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>

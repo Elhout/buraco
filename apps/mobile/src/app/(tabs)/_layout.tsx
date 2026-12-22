@@ -36,6 +36,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="history" options={{ title: t('tabs.history'), tabBarIcon: icon('time-outline', 'time') }} />
       <Tabs.Screen name="players" options={{ title: t('tabs.players'), tabBarIcon: icon('people-outline', 'people') }} />
       <Tabs.Screen name="tournaments" options={{ title: t('tabs.tournaments'), tabBarIcon: icon('trophy-outline', 'trophy') }} />
+      <Tabs.Screen name="cards" options={{ title: t('tabs.cards'), tabBarIcon: icon('albums-outline', 'albums') }} />
     </Tabs>
   )
 }
