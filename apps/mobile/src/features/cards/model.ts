@@ -8,7 +8,7 @@ export type Seat = cards.Seat
 export type CardTeam = cards.CardTeam
 
 /** What a move can come back with: null when it was played, else why not. */
-export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | null
+export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | 'one_card' | null
 
 const MOVE_ERRORS = new Set<string>([
   'hand_over',
@@ -55,14 +55,38 @@ export type Staged = readonly cards.Play[]
 
 export const stagedCards = (staged: Staged): Set<number> => new Set(staged.flatMap((p) => p.cards))
 
-/** Adds selected cards to the plan: a new combination, or onto one of your team's combinations. */
-export function stage(staged: Staged, target: 'new' | number, selected: readonly number[]): Staged {
+/** Where planned cards go: a new combination, one of your team's combinations (by id), or a new one you are still building (by its index in the plan). */
+export type StageTarget = 'new' | number | { readonly planned: number }
+
+/** Adds cards to the plan (cards already planned elsewhere move). */
+export function stage(staged: Staged, target: StageTarget, selected: readonly number[]): Staged {
   if (selected.length === 0) return staged
-  if (target === 'new') return [...staged, { meld: 'new', cards: [...selected] }]
+  const moving = new Set(selected)
+  const keep = (p: cards.Play): cards.Play => ({ ...p, cards: p.cards.filter((id) => !moving.has(id)) })
+  if (target === 'new') return [...staged.map(keep), { meld: 'new' as const, cards: [...selected] }].filter((p) => p.cards.length > 0)
+  if (typeof target === 'object') {
+    const into = staged[target.planned]
+    if (!into || into.meld !== 'new') return staged
+    return staged
+      .map((p) => (p === into ? { meld: 'new' as const, cards: [...keep(p).cards, ...selected] } : keep(p)))
+      .filter((p) => p.cards.length > 0)
+  }
   const existing = staged.find((p) => p.meld === target)
-  return existing
-    ? staged.map((p) => (p === existing ? { meld: target, cards: [...p.cards, ...selected] } : p))
-    : [...staged, { meld: target, cards: [...selected] }]
+  const next = existing
+    ? staged.map((p) => (p === existing ? { meld: target, cards: [...keep(p).cards, ...selected] } : keep(p)))
+    : [...staged.map(keep), { meld: target, cards: [...selected] }]
+  return next.filter((p) => p.cards.length > 0)
+}
+
+/** Fan layout for your hand: how far apart the cards sit, and whether they need two rows. */
+export function fanLayout(count: number, width: number, cardWidth: number): { step: number; rows: number[][] } {
+  const MAX_STEP = cardWidth * 0.66
+  const MIN_STEP = 17
+  const fit = (n: number): number => (n <= 1 ? 0 : Math.min(MAX_STEP, (width - cardWidth) / (n - 1)))
+  const indices = Array.from({ length: count }, (_, i) => i)
+  if (fit(count) >= MIN_STEP) return { step: fit(count), rows: [indices] }
+  const half = Math.ceil(count / 2)
+  return { step: fit(half), rows: [indices.slice(0, half), indices.slice(half)] }
 }
 
 /** Whether a planned play is a legal combination on its own (before the turn's other rules). */

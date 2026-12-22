@@ -107,12 +107,8 @@ export function OnlineTableScreen() {
         onNextHand={() => void act({ action: 'next_hand' })}
         onGameOver={() => router.replace('/cards')}
         gameOverLabel={t('online.backToCards')}
-        header={
-          <View style={styles.headerStart}>
-            {header}
-            {endButton}
-          </View>
-        }
+        onBack={() => router.replace('/cards')}
+        onEnd={() => setEnding(true)}
         notice={notice}
       />
       {endSheet}
@@ -255,7 +251,6 @@ function EndTableSheet({ visible, onClose, onEnd }: { visible: boolean; onClose:
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerStart: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   grid: { gap: space.md },
   gridRow: { flexDirection: 'row', gap: space.md },
   seat: { flex: 1, padding: space.md, borderRadius: radius.md, borderWidth: 1, gap: space.xxs, minHeight: 72, justifyContent: 'center' },

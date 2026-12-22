@@ -1,6 +1,6 @@
 import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
-import { displayOrder, outcomeOf, relativeSeat, sortHand, stage, stagedPlayValid } from './model'
+import { displayOrder, fanLayout, outcomeOf, relativeSeat, sortHand, stage, stagedPlayValid } from './model'
 
 const c = (rank: number, suit: cards.Suit, deck: 0 | 1 = 0) => cards.cardId(rank, suit, deck)
 
@@ -29,6 +29,18 @@ describe('hand display and planning', () => {
     expect(stage(s, 'new', [])).toBe(s)
   })
 
+  it('adds to a combination still being built, and moves a card that was planned elsewhere', () => {
+    let s = stage([], 'new', [c(5, 'H'), c(6, 'H')])
+    s = stage(s, { planned: 0 }, [c(7, 'H')])
+    expect(s).toEqual([{ meld: 'new', cards: [c(5, 'H'), c(6, 'H'), c(7, 'H')] }])
+    s = stage(s, 4, [c(7, 'H')])
+    expect(s).toEqual([
+      { meld: 'new', cards: [c(5, 'H'), c(6, 'H')] },
+      { meld: 4, cards: [c(7, 'H')] },
+    ])
+    expect(stage(s, { planned: 1 }, [c(9, 'S')])).toBe(s) // not a new combination
+  })
+
   it('checks a planned combination on its own', () => {
     const melds: cards.TableMeld[] = [{ id: 4, team: 'A', kind: 'run', cards: [c(6, 'S'), c(7, 'S'), c(8, 'S')], dirtyLocked: false }]
     expect(stagedPlayValid(melds, { meld: 'new', cards: [c(5, 'H'), c(6, 'H'), c(7, 'H')] })).toBe(true)
@@ -55,5 +67,17 @@ describe('outcomeOf', () => {
     expect(outcomeOf('table_closed')).toBe('conflict')
     expect(outcomeOf('unauthorized')).toBe('failed')
     expect(outcomeOf(null)).toBe('failed')
+  })
+})
+
+describe('fanLayout', () => {
+  it('fans a normal hand in one row and splits a big one in two', () => {
+    const one = fanLayout(11, 358, 50)
+    expect(one.rows).toHaveLength(1)
+    expect(one.step).toBeCloseTo(30.8, 1)
+    expect(fanLayout(3, 358, 50).step).toBe(33) // never wider than two thirds of a card
+    const big = fanLayout(30, 358, 50)
+    expect(big.rows.map((r) => r.length)).toEqual([15, 15])
+    expect(big.step).toBeGreaterThanOrEqual(17)
   })
 })

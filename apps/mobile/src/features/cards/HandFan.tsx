@@ -1,0 +1,141 @@
+import { useRef, useState } from 'react'
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
+import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { SUIT_SYMBOL, fanLayout, rankLabel } from './model'
+import { CARD_SIZE, PlayingCard } from './PlayingCard'
+import { cards as engine } from '@buraco/shared'
+
+const { w: CARD_W, h: CARD_H } = CARD_SIZE.hand
+const DOUBLE_TAP_MS = 350
+
+export interface HandFanProps {
+  readonly cards: readonly number[]
+  readonly selected: readonly number[]
+  readonly onTap: (id: number) => void
+  readonly onDoubleTap: (id: number) => void
+  /** A card was dragged and let go at a point on the screen. */
+  readonly onDrop: (id: number, x: number, y: number) => void
+  readonly onDragStart: () => void
+}
+
+/**
+ * Your hand, fanned at the bottom of the table. Tap to select, double-tap to discard, drag onto
+ * the table to play (the drop target decides: discard pile, a combination, your side).
+ */
+export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragStart }: HandFanProps) {
+  const [width, setWidth] = useState(0)
+  const lastTap = useRef<{ id: number; at: number } | null>(null)
+  const { step, rows } = fanLayout(cards.length, Math.max(width, CARD_W), CARD_W)
+  const tap = (id: number): void => {
+    const now = Date.now()
+    if (lastTap.current?.id === id && now - lastTap.current.at < DOUBLE_TAP_MS) {
+      lastTap.current = null
+      onDoubleTap(id)
+    } else {
+      lastTap.current = { id, at: now }
+      onTap(id)
+    }
+  }
+  const rowHeight = CARD_H + 10
+  return (
+    <View
+      style={[styles.fan, { height: rows.length * rowHeight + 14 }]}
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0
+        ? rows.map((row, r) =>
+            row.map((index, i) => {
+              const id = cards[index]!
+              const n = row.length
+              const spread = Math.min(2.4, 26 / Math.max(n, 1))
+              const offset = i - (n - 1) / 2
+              const left = (width - (CARD_W + step * (n - 1))) / 2 + i * step
+              return (
+                <HandCard
+                  key={id}
+                  id={id}
+                  left={left}
+                  top={14 + r * rowHeight + Math.abs(offset) * Math.abs(offset) * 0.35}
+                  rotate={offset * spread}
+                  selected={selected.includes(id)}
+                  onTap={tap}
+                  onDrop={onDrop}
+                  onDragStart={onDragStart}
+                />
+              )
+            }),
+          )
+        : null}
+    </View>
+  )
+}
+
+function HandCard({
+  id,
+  left,
+  top,
+  rotate,
+  selected,
+  onTap,
+  onDrop,
+  onDragStart,
+}: {
+  id: number
+  left: number
+  top: number
+  rotate: number
+  selected: boolean
+  onTap: (id: number) => void
+  onDrop: (id: number, x: number, y: number) => void
+  onDragStart: () => void
+}) {
+  const x = useSharedValue(0)
+  const y = useSharedValue(0)
+  const [dragging, setDragging] = useState(false)
+  const pan = usePanGesture({
+    runOnJS: true,
+    minDistance: 8,
+    onActivate: () => {
+      setDragging(true)
+      onDragStart()
+    },
+    onUpdate: (e) => {
+      x.value = e.translationX
+      y.value = e.translationY
+    },
+    onDeactivate: (e) => {
+      setDragging(false)
+      x.value = withTiming(0, { duration: 160 })
+      y.value = withTiming(0, { duration: 160 })
+      if (!e.canceled) onDrop(id, e.absoluteX, e.absoluteY)
+    },
+  })
+  const tap = useTapGesture({ runOnJS: true, maxDuration: 400, onActivate: () => onTap(id) })
+  const gesture = useCompetingGestures(pan, tap)
+  const lifted = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }))
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        accessibilityRole="button"
+        accessibilityLabel={`${rankLabel(engine.cardOf(id).rank)}${SUIT_SYMBOL[engine.cardOf(id).suit]}`}
+        accessibilityState={{ selected }}
+        style={[
+          styles.slot,
+          {
+            left,
+            top: top - (selected ? 14 : 0),
+            zIndex: dragging ? 100 : undefined,
+            transform: [{ rotate: `${dragging ? 0 : rotate}deg` }],
+          },
+          lifted,
+        ]}>
+        <PlayingCard id={id} selected={selected} />
+      </Animated.View>
+    </GestureDetector>
+  )
+}
+
+const styles = StyleSheet.create({
+  fan: { width: '100%' },
+  slot: { position: 'absolute' },
+})

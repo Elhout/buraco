@@ -1,15 +1,17 @@
+import { Ionicons } from '@expo/vector-icons'
 import { cards } from '@buraco/shared'
 import * as Haptics from 'expo-haptics'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { Banner, Button, Screen, Text } from '@/components/ui'
+import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
-import { color, radius, space, teamColor } from '@/theme/tokens'
+import { font } from '@/theme/tokens'
+import { HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
-import { type MoveOutcome, type Seat, type Staged, relativeSeat, sortHand, stage, stagedCards } from './model'
-import { CardBack, PlayingCard } from './PlayingCard'
-import { TableMelds } from './TableMelds'
+import { type MoveOutcome, type Seat, type Staged, type StageTarget, relativeSeat, sortHand, stage, stagedCards } from './model'
+import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
+import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
 
 export interface CardTableProps {
   readonly view: cards.TableView
@@ -22,16 +24,20 @@ export interface CardTableProps {
   /** After the game is won: play again (practice) or leave (online). */
   readonly onGameOver: () => void
   readonly gameOverLabel: string
-  /** The top bar (back button and anything else). */
-  readonly header: ReactNode
+  readonly onBack: () => void
+  /** Ends the table for everyone (online only). */
+  readonly onEnd?: () => void
   /** A notice above the table (connection, someone left). */
   readonly notice?: ReactNode
 }
 
+type Rect = { x: number; y: number; w: number; h: number }
+
 /**
- * The card table seen from your seat: scores, the other three players, stock, discard pile and
- * mortos, both teams' combinations, and your hand with the actions for your turn. Used by
- * practice mode (local game) and online tables (moves checked by the server).
+ * The card table seen from your seat: your partner opposite, opponents left and right, the stock,
+ * discard pile and mortos in the middle, each team's combinations on its side, and your hand
+ * fanned at the bottom. Tap a card to select, double-tap to discard, or drag it onto the table.
+ * Used by practice mode (local game) and online tables (moves checked by the server).
  */
 export function CardTable({
   view,
@@ -42,7 +48,8 @@ export function CardTable({
   onNextHand,
   onGameOver,
   gameOverLabel,
-  header,
+  onBack,
+  onEnd,
   notice,
 }: CardTableProps) {
   const { t } = useTranslation('cards')
@@ -52,6 +59,8 @@ export function CardTable({
   const [error, setError] = useState<Exclude<MoveOutcome, null> | null>(null)
   const [busy, setBusy] = useState(false)
   const [dismissed, setDismissed] = useState<number | null>(null)
+  // Drop targets and where they were on screen when the drag started (mutable, never rendered).
+  const [targets] = useState(() => ({ zones: new Map<string, ZoneView>(), rects: new Map<string, Rect>() }))
   const myTeam = cards.teamOfSeat(mySeat)
   const theirTeam: cards.CardTeam = myTeam === 'A' ? 'B' : 'A'
   const over = view.phase === 'over'
@@ -78,7 +87,7 @@ export function CardTable({
     }
   }
 
-  // Cards you planned are shown on the table, not in your hand; drop any you no longer hold.
+  // Planned cards show on the table, not in your hand; drop any you no longer hold.
   const inHand = new Set(myHand)
   const plan = staged.filter((p) => p.cards.every((id) => inHand.has(id)))
   const planned = stagedCards(plan)
@@ -86,11 +95,54 @@ export function CardTable({
     myHand.filter((id) => !planned.has(id)),
     sortBy,
   )
-  const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  const addTo = (target: 'new' | number): void => {
-    setStaged(stage(plan, target, selected))
+  const plan_ = (target: StageTarget, ids: readonly number[]): void => {
+    if (!myPlay) {
+      setError(myTurn ? 'draw_first' : 'not_your_turn')
+      return
+    }
+    setStaged(stage(plan, target, ids))
     setSelected([])
     setError(null)
+    void Haptics.selectionAsync()
+  }
+  const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const discard = (id: number): void => {
+    if (!myPlay) {
+      setError(myTurn ? 'draw_first' : 'not_your_turn')
+      return
+    }
+    void act({ type: 'discard', card: id })
+  }
+
+  // Drop targets: measured when a drag starts, so a scrolled or resized table is still right.
+  const zoneRef =
+    (key: string) =>
+    (v: ZoneView | null): void => {
+      if (v) targets.zones.set(key, v)
+      else targets.zones.delete(key)
+    }
+  const measure = (): void => {
+    targets.rects.clear()
+    for (const [key, v] of targets.zones) v.measureInWindow((x, y, w, h) => targets.rects.set(key, { x, y, w, h }))
+  }
+  const drop = (id: number, x: number, y: number): void => {
+    // The smallest target under the finger wins (a combination before the whole side).
+    let hit: string | null = null
+    let area = Infinity
+    for (const [key, r] of targets.rects) {
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && r.w * r.h < area) {
+        hit = key
+        area = r.w * r.h
+      }
+    }
+    if (!hit) return
+    const group = selected.includes(id) ? selected : [id]
+    if (hit === 'discard') {
+      if (group.length > 1) setError('one_card')
+      else discard(id)
+    } else if (hit === 'side') plan_('new', group)
+    else if (hit.startsWith('meld:')) plan_(Number(hit.slice(5)), group)
+    else if (hit.startsWith('planned:')) plan_({ planned: Number(hit.slice(8)) }, group)
   }
 
   const status = over
@@ -104,147 +156,175 @@ export function CardTable({
           : t('status.play')
   const last = view.lastMove
   const lastText = last && !over ? lastMoveText(t, last, seatName(last.seat)) : null
+  const pile = view.discard.slice(-3)
 
-  const top = view.discard[view.discard.length - 1]
-  const footer = (
-    <View style={styles.footer}>
-      {error ? <Banner tone="danger">{t(`errors.${error}`)}</Banner> : null}
-      <View style={styles.handHead}>
-        <Text variant="label" tone={color.inkMuted}>
-          {t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => setSortBy(sortBy === 'suit' ? 'rank' : 'suit')} hitSlop={8}>
-          <Text variant="label" tone={color.accent}>
-            {t(sortBy === 'suit' ? 'sortByRank' : 'sortBySuit')}
-          </Text>
-        </Pressable>
-      </View>
-      <View style={styles.hand}>
-        {shownHand.map((id) => (
-          <View key={id} style={styles.handSlot}>
-            <PlayingCard id={id} selected={selected.includes(id)} onPress={() => toggle(id)} />
-          </View>
-        ))}
-      </View>
-      <View style={styles.actions}>
-        {myDraw ? (
-          <>
-            <Button label={t('actions.draw')} loading={busy} onPress={() => void act({ type: 'draw' })} />
-            <Button
-              label={t('actions.take', { n: formatNumber(view.discard.length) })}
-              variant="secondary"
-              disabled={view.discard.length === 0 || busy}
-              onPress={() => void act({ type: 'take' })}
-            />
-          </>
-        ) : null}
-        {myPlay ? (
-          <>
-            <Button label={t('actions.meld')} variant="secondary" disabled={selected.length < 3} onPress={() => addTo('new')} />
-            {plan.length > 0 ? (
-              <>
-                <Button label={t('actions.layDown')} loading={busy} onPress={() => void act({ type: 'play', plays: plan })} />
-                <Button label={t('actions.clear')} variant="quiet" onPress={() => setStaged([])} />
-              </>
-            ) : (
-              <Button
-                label={t('actions.discard')}
-                loading={busy}
-                disabled={selected.length !== 1}
-                onPress={() => selected[0] !== undefined && void act({ type: 'discard', card: selected[0] })}
-              />
-            )}
-          </>
-        ) : null}
-      </View>
-    </View>
-  )
+  const seat = (offset: 1 | 2 | 3) => {
+    const s = relativeSeat(mySeat, offset)
+    return (
+      <SeatBadge
+        name={seatName(s)}
+        count={view.handCounts[s] ?? 0}
+        active={!over && view.turn === s}
+        team={cards.teamOfSeat(s)}
+        vertical={offset !== 2}
+      />
+    )
+  }
 
   return (
-    <Screen footer={footer}>
-      <View style={styles.header}>
-        {header}
-        <Text variant="label" tone={color.inkMuted}>
-          {t('handNo', { n: formatNumber(view.handNo) })}
-        </Text>
-      </View>
-      {notice}
-      <View style={styles.scores}>
-        <TeamTotal team={myTeam} label={t('table.us', { team: myTeam })} total={view.totals[myTeam]} />
-        <Text variant="caption" tone={color.inkFaint}>
-          {t('target', { n: formatNumber(view.target) })}
-        </Text>
-        <TeamTotal team={theirTeam} label={t('table.them', { team: theirTeam })} total={view.totals[theirTeam]} />
-      </View>
-      <View style={styles.seats}>
-        {([1, 2, 3] as const).map((offset) => {
-          const seat = relativeSeat(mySeat, offset)
-          return (
-            <View key={seat} style={[styles.seat, view.turn === seat && !over && styles.seatTurn]}>
-              <Text variant="caption" tone={color.inkFaint}>
-                {t(`seats.${SEAT_KEY[offset]}`)}
-              </Text>
-              <Text variant="label" numberOfLines={1}>
-                {seatName(seat)}
-              </Text>
-              <Text variant="caption" tone={color.inkMuted}>
-                {t('cardsLeft', { count: view.handCounts[seat] ?? 0, n: formatNumber(view.handCounts[seat] ?? 0) })}
-              </Text>
-            </View>
-          )
-        })}
-      </View>
-      {status ? (
-        <Text variant="bodyStrong" tone={myTurn ? color.accent : color.inkMuted} center>
-          {status}
-        </Text>
-      ) : null}
-      {lastText ? (
-        <Text variant="caption" tone={color.inkMuted} center>
-          {lastText}
-        </Text>
-      ) : null}
-      <View style={styles.center}>
-        <View style={styles.pile}>
-          <CardBack size="hand" count={view.stockCount} />
-          <Text variant="caption" tone={color.inkMuted}>
-            {t('stock')}
-          </Text>
-        </View>
-        <Pressable
-          disabled={!myDraw || top === undefined || busy}
-          onPress={() => void act({ type: 'take' })}
-          style={styles.pile}
-          accessibilityRole="button"
-          accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
-          {top !== undefined ? <PlayingCard id={top} /> : <View style={styles.emptyPile} />}
-          <Text variant="caption" tone={color.inkMuted}>
-            {t('discard', { n: formatNumber(view.discard.length) })}
-          </Text>
-        </Pressable>
-        <View style={styles.pile}>
-          <View style={styles.mortos}>
-            {view.mortos.map((here, i) => (here ? <CardBack key={i} /> : <View key={i} style={styles.mortoGone} />))}
+    <View style={styles.root}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.topBar}>
+          <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>
+            <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={22} color={ON_FELT} />
+          </Pressable>
+          <View style={styles.scorePill}>
+            <Text style={[styles.score, styles.us]}>
+              {t('table.us', { team: myTeam })} {formatNumber(view.totals[myTeam])}
+            </Text>
+            <Text style={styles.scoreSep}>·</Text>
+            <Text style={styles.score}>
+              {t('table.them', { team: theirTeam })} {formatNumber(view.totals[theirTeam])}
+            </Text>
           </View>
-          <Text variant="caption" tone={color.inkMuted}>
-            {t('mortos')}
-          </Text>
-          <Text variant="caption" tone={color.inkFaint}>
-            {t('mortoStatus', {
-              us: t(view.mortoTaken[myTeam] ? 'taken' : 'notTaken'),
-              them: t(view.mortoTaken[theirTeam] ? 'taken' : 'notTaken'),
-            })}
-          </Text>
+          <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
+          {onEnd ? (
+            <Pressable
+              onPress={onEnd}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('online.end')}
+              style={styles.iconButton}>
+              <Ionicons name="flag-outline" size={20} color={ON_FELT} />
+            </Pressable>
+          ) : null}
         </View>
-      </View>
-      <TableMelds melds={view.melds} team={theirTeam} label={t('table.them', { team: theirTeam })} />
-      <TableMelds
-        melds={view.melds}
-        team={myTeam}
-        label={t('table.us', { team: myTeam })}
-        staged={plan}
-        onAddTo={myPlay && selected.length > 0 ? (id) => addTo(id) : undefined}
-      />
+        {notice}
+        <View style={styles.table}>
+          <View style={styles.partnerRow}>{seat(2)}</View>
+          <TableMelds melds={view.melds} team={theirTeam} label={t('table.them', { team: theirTeam })} />
+          <View style={styles.middle}>
+            {seat(1)}
+            <View style={styles.piles}>
+              <Pressable
+                disabled={!myDraw || busy}
+                onPress={() => void act({ type: 'draw' })}
+                style={styles.pile}
+                accessibilityRole="button"
+                accessibilityLabel={t('actions.draw')}>
+                <CardBack w={CARD_SIZE.pile.w} h={CARD_SIZE.pile.h} count={view.stockCount} />
+                <Text style={styles.pileLabel}>{t('stock')}</Text>
+              </Pressable>
+              <Pressable
+                ref={zoneRef('discard')}
+                collapsable={false}
+                disabled={!myDraw || pile.length === 0 || busy}
+                onPress={() => void act({ type: 'take' })}
+                style={[styles.pile, myDraw && pile.length > 0 && styles.glow]}
+                accessibilityRole="button"
+                accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
+                <View style={{ width: CARD_SIZE.pile.w + 16, height: CARD_SIZE.pile.h }}>
+                  {pile.length === 0 ? <View style={styles.emptyPile} /> : null}
+                  {pile.map((id, i) => (
+                    <View
+                      key={id}
+                      style={{ position: 'absolute', left: i * 8 + (3 - pile.length) * 4, transform: [{ rotate: `${(i - 1) * 4}deg` }] }}>
+                      <PlayingCard id={id} size="pile" />
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
+              </Pressable>
+              <View style={styles.pile}>
+                <View style={styles.mortos}>
+                  {view.mortos.map((here, i) => (here ? <CardBack key={i} w={22} h={32} /> : <View key={i} style={styles.mortoGone} />))}
+                </View>
+                <Text style={styles.pileLabel}>{t('mortos')}</Text>
+                <Text style={styles.mortoState}>
+                  {t('mortoStatus', {
+                    us: t(view.mortoTaken[myTeam] ? 'taken' : 'notTaken'),
+                    them: t(view.mortoTaken[theirTeam] ? 'taken' : 'notTaken'),
+                  })}
+                </Text>
+              </View>
+            </View>
+            {seat(3)}
+          </View>
+          <TableMelds
+            melds={view.melds}
+            team={myTeam}
+            label={t('table.us', { team: myTeam })}
+            staged={plan}
+            zoneRef={zoneRef}
+            onAddTo={myPlay && selected.length > 0 ? (target) => plan_(target, selected) : undefined}
+          />
+        </View>
+        <View style={styles.statusArea}>
+          {error ? (
+            <Pressable onPress={() => setError(null)} style={styles.error} accessibilityRole="alert">
+              <Text style={styles.errorText}>{t(`errors.${error}`)}</Text>
+            </Pressable>
+          ) : status ? (
+            <Text style={[styles.status, myTurn && styles.statusMine]} numberOfLines={1}>
+              {status}
+            </Text>
+          ) : null}
+          {lastText && !error ? (
+            <Text style={styles.last} numberOfLines={1}>
+              {lastText}
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.handHead}>
+          <Text style={styles.handLabel}>{t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}</Text>
+          <Pressable accessibilityRole="button" onPress={() => setSortBy(sortBy === 'suit' ? 'rank' : 'suit')} hitSlop={8}>
+            <Text style={styles.sort}>{t(sortBy === 'suit' ? 'sortByRank' : 'sortBySuit')}</Text>
+          </Pressable>
+        </View>
+        <HandFan cards={shownHand} selected={selected} onTap={toggle} onDoubleTap={discard} onDrop={drop} onDragStart={measure} />
+        <View style={styles.actions}>
+          {myDraw ? (
+            <>
+              <TableButton label={t('actions.draw')} tone="gold" disabled={busy} onPress={() => void act({ type: 'draw' })} />
+              <TableButton
+                label={t('actions.take', { n: formatNumber(view.discard.length) })}
+                disabled={view.discard.length === 0 || busy}
+                onPress={() => void act({ type: 'take' })}
+              />
+            </>
+          ) : null}
+          {myPlay ? (
+            <>
+              {selected.length >= 3 ? <TableButton label={t('actions.meld')} onPress={() => plan_('new', selected)} /> : null}
+              {plan.length > 0 ? (
+                <>
+                  <TableButton
+                    label={t('actions.layDown')}
+                    tone="gold"
+                    disabled={busy}
+                    onPress={() => void act({ type: 'play', plays: plan })}
+                  />
+                  <TableButton label={t('actions.clear')} onPress={() => setStaged([])} />
+                </>
+              ) : (
+                <TableButton
+                  label={t('actions.discard')}
+                  tone="gold"
+                  disabled={selected.length !== 1 || busy}
+                  onPress={() => selected[0] !== undefined && discard(selected[0])}
+                />
+              )}
+            </>
+          ) : null}
+          {over && dismissed === view.handNo ? (
+            <TableButton
+              label={view.winner ? gameOverLabel : t('result.nextHand')}
+              tone="gold"
+              onPress={view.winner ? onGameOver : onNextHand}
+            />
+          ) : null}
+        </View>
+      </SafeAreaView>
       {over && dismissed !== view.handNo ? (
         <HandResultSheet
           view={view}
@@ -255,14 +335,70 @@ export function CardTable({
           onClose={() => setDismissed(view.handNo)}
         />
       ) : null}
-      {over && dismissed === view.handNo ? (
-        <Button label={view.winner ? gameOverLabel : t('result.nextHand')} block onPress={view.winner ? onGameOver : onNextHand} />
-      ) : null}
-    </Screen>
+    </View>
   )
 }
 
-const SEAT_KEY = { 1: 'left', 2: 'partner', 3: 'right' } as const
+function SeatBadge({
+  name,
+  count,
+  active,
+  team,
+  vertical,
+}: {
+  name: string
+  count: number
+  active: boolean
+  team: cards.CardTeam
+  vertical: boolean
+}) {
+  const backs = Math.min(count, vertical ? 6 : 8)
+  return (
+    <View style={[styles.seat, vertical && styles.seatSide, active && styles.seatActive]}>
+      <View style={[styles.avatar, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
+        <Text style={styles.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
+      </View>
+      <Text style={styles.seatName} numberOfLines={1}>
+        {name}
+      </Text>
+      <View style={[styles.backs, vertical && { flexDirection: 'column' }]}>
+        {Array.from({ length: backs }, (_, i) => (
+          <View key={i} style={vertical ? { marginTop: i ? -24 : 0 } : { marginStart: i ? -12 : 0 }}>
+            <CardBack w={vertical ? 22 : 16} h={vertical ? 30 : 23} />
+          </View>
+        ))}
+      </View>
+      <Text style={styles.seatCount}>{count}</Text>
+    </View>
+  )
+}
+
+function TableButton({
+  label,
+  onPress,
+  disabled,
+  tone = 'light',
+}: {
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  tone?: 'gold' | 'light'
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        tone === 'gold' ? styles.buttonGold : styles.buttonLight,
+        disabled && styles.buttonOff,
+        pressed && { opacity: 0.8 },
+      ]}>
+      <Text style={[styles.buttonText, tone === 'gold' && { color: '#1E1A10' }]}>{label}</Text>
+    </Pressable>
+  )
+}
 
 type T = ReturnType<typeof useTranslation<'cards'>>['t']
 
@@ -279,43 +415,100 @@ function lastMoveText(t: T, last: cards.LastMove, name: string): string {
   }
 }
 
-function TeamTotal({ team, label, total }: { team: cards.CardTeam; label: string; total: number }) {
-  return (
-    <View style={styles.total}>
-      <Text variant="label" tone={teamColor(team)}>
-        {label}
-      </Text>
-      <Text variant="scoreSm" tone={teamColor(team)}>
-        {formatNumber(total)}
-      </Text>
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  scores: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  total: { alignItems: 'center', minWidth: 80 },
-  seats: { flexDirection: 'row', gap: space.sm },
-  seat: {
+  root: { flex: 1, backgroundColor: '#123A29' },
+  safe: { flex: 1, paddingHorizontal: 8 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
+  iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  scorePill: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: space.xs,
-    paddingHorizontal: space.xxs,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.line,
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    borderRadius: 999,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
   },
-  seatTurn: { borderColor: color.accent, backgroundColor: color.raised },
-  center: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end' },
-  pile: { alignItems: 'center', gap: space.xxs },
-  emptyPile: { width: 54, height: 78, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: color.lineStrong },
-  mortos: { flexDirection: 'row', gap: space.xs },
-  mortoGone: { width: 30, height: 42, borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: color.line },
-  footer: { gap: space.sm },
-  handHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  // Cards overlap and wrap into rows, so a big hand (after taking the pile) stays on screen.
-  hand: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingTop: space.md, paddingEnd: 20, rowGap: space.md },
-  handSlot: { width: 34, overflow: 'visible' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
+  score: { color: ON_FELT, fontFamily: font.score, fontSize: 16 },
+  us: { color: '#F2C94C' },
+  scoreSep: { color: ON_FELT_MUTED },
+  handNo: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12 },
+  table: {
+    flex: 1,
+    backgroundColor: FELT,
+    borderRadius: 26,
+    borderWidth: 5,
+    borderColor: '#5B3A22',
+    paddingVertical: 6,
+    overflow: 'hidden',
+  },
+  partnerRow: { alignItems: 'center' },
+  middle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
+  piles: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    marginHorizontal: 2,
+  },
+  pile: { alignItems: 'center', gap: 2, borderRadius: 8, padding: 2 },
+  glow: { backgroundColor: 'rgba(242,201,76,0.25)' },
+  pileLabel: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 10 },
+  emptyPile: {
+    width: CARD_SIZE.pile.w,
+    height: CARD_SIZE.pile.h,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(244,239,226,0.4)',
+  },
+  mortos: { flexDirection: 'row', gap: 4, height: CARD_SIZE.pile.h, alignItems: 'center' },
+  mortoGone: { width: 22, height: 32, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(244,239,226,0.3)' },
+  mortoState: { color: 'rgba(244,239,226,0.5)', fontFamily: font.regular, fontSize: 9, maxWidth: 62, textAlign: 'center' },
+  seat: { alignItems: 'center', gap: 2, padding: 4, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent', flexDirection: 'row' },
+  seatSide: { flexDirection: 'column', width: 64 },
+  seatActive: { borderColor: '#F2C94C', backgroundColor: 'rgba(242,201,76,0.15)' },
+  avatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  avatarText: { color: ON_FELT, fontFamily: font.semibold, fontSize: 12 },
+  seatName: { color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 62 },
+  backs: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 4 },
+  seatCount: { color: ON_FELT_MUTED, fontFamily: font.score, fontSize: 13 },
+  statusArea: { minHeight: 38, justifyContent: 'center', alignItems: 'center', paddingTop: 4 },
+  status: { color: ON_FELT_MUTED, fontFamily: font.semibold, fontSize: 13 },
+  statusMine: { color: '#F2C94C' },
+  last: { color: 'rgba(244,239,226,0.55)', fontFamily: font.regular, fontSize: 11 },
+  error: { backgroundColor: 'rgba(192,38,45,0.9)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  errorText: { color: '#FFFFFF', fontFamily: font.medium, fontSize: 12, textAlign: 'center' },
+  handHead: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
+  handLabel: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11 },
+  sort: { color: '#F2C94C', fontFamily: font.medium, fontSize: 11 },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+    minHeight: 44,
+    alignItems: 'center',
+    paddingBottom: 4,
+  },
+  button: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
+  buttonGold: { backgroundColor: '#F2C94C' },
+  buttonLight: { backgroundColor: 'rgba(255,255,255,0.16)' },
+  buttonOff: { opacity: 0.4 },
+  buttonText: { color: ON_FELT, fontFamily: font.semibold, fontSize: 14 },
 })

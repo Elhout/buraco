@@ -1,14 +1,25 @@
 import { cards } from '@buraco/shared'
 import { useTranslation } from 'react-i18next'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { Text } from '@/components/ui'
-import { color, radius, space, teamColor } from '@/theme/tokens'
-import { PlayingCard } from './PlayingCard'
-import { type CardTeam, type Staged, displayOrder, stagedPlayValid } from './model'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { font } from '@/theme/tokens'
+import { type CardTeam, type Staged, type StageTarget, displayOrder, stagedPlayValid } from './model'
+import { CARD_SIZE, PlayingCard } from './PlayingCard'
+
+/** A drop target's native view (it can measure itself on screen). */
+export type ZoneView = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void }
+/** Registers a drop target's view so a dragged card can find it. */
+export type ZoneRef = (key: string) => (view: ZoneView | null) => void
+
+/** How much of each stacked card shows: its corner index. */
+const REVEAL = 15
+const { w: MELD_W, h: MELD_H } = CARD_SIZE.meld
+export const ON_FELT = '#F4EFE2'
+export const ON_FELT_MUTED = 'rgba(244,239,226,0.68)'
 
 /**
- * One team's combinations on the table. On your team's side, tapping a combination adds your
- * selected cards to it (planned until you confirm); planned new combinations show dashed.
+ * One team's side of the table: its combinations, overlapped so each card's corner shows. On your
+ * side, combinations are drop targets (and tappable with cards selected); cards you are still
+ * planning show in dashed frames until you lay them down.
  */
 export function TableMelds({
   melds: all,
@@ -16,81 +27,86 @@ export function TableMelds({
   label,
   staged,
   onAddTo,
+  zoneRef,
 }: {
   melds: readonly cards.TableMeld[]
   team: CardTeam
   label: string
   staged?: Staged
-  onAddTo?: (meldId: number) => void
+  onAddTo?: (target: StageTarget) => void
+  zoneRef?: ZoneRef
 }) {
   const { t } = useTranslation('cards')
   const melds = all.filter((m) => m.team === team)
-  const planned = (staged ?? []).filter((p) => p.meld === 'new')
+  const plan = staged ?? []
+  const empty = melds.length === 0 && !plan.some((p) => p.meld === 'new')
   return (
-    <View style={[styles.area, { borderColor: teamColor(team) }]}>
-      <Text variant="label" tone={teamColor(team)}>
-        {label}
-      </Text>
-      {melds.length === 0 && planned.length === 0 ? (
-        <Text variant="caption" tone={color.inkFaint}>
-          {t('table.noMelds')}
-        </Text>
-      ) : null}
-      <View style={styles.wrap}>
+    <View ref={zoneRef?.('side')} style={styles.side} collapsable={false}>
+      <Text style={styles.label}>{label}</Text>
+      <ScrollView contentContainerStyle={styles.wrap} showsVerticalScrollIndicator={false}>
+        {empty ? <Text style={styles.empty}>{t(zoneRef ? 'table.dropHere' : 'table.noMelds')}</Text> : null}
         {melds.map((m) => {
-          const adding = staged?.find((p) => p.meld === m.id)
+          const adding = plan.find((p) => p.meld === m.id)
           const shown = adding ? [...m.cards, ...adding.cards] : m.cards
           const buraco = cards.isBuraco(m)
           return (
             <Pressable
               key={m.id}
+              ref={zoneRef?.(`meld:${m.id}`)}
+              collapsable={false}
               disabled={!onAddTo}
               onPress={() => onAddTo?.(m.id)}
-              accessibilityRole={onAddTo ? 'button' : undefined}
               accessibilityLabel={onAddTo ? t('table.addHere') : undefined}
-              style={({ pressed }) => [
+              style={[
                 styles.meld,
-                adding && (stagedPlayValid(all, adding) ? styles.plannedOk : styles.plannedBad),
-                pressed && styles.pressed,
+                adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
+                buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
               ]}>
-              <View style={styles.cards}>
-                {displayOrder(shown, m.kind).map((id, i) => (
-                  <View key={id} style={i > 0 && styles.overlap}>
-                    <PlayingCard id={id} size="table" />
-                  </View>
-                ))}
-              </View>
-              {buraco ? (
-                <Text variant="caption" tone={cards.isClean(m) ? color.success : color.warning}>
-                  {t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}
-                </Text>
-              ) : null}
+              <MeldCards ids={displayOrder(shown, m.kind).reverse()} />
+              {buraco ? <Text style={styles.tag}>{t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}</Text> : null}
             </Pressable>
           )
         })}
-        {planned.map((p, i) => (
-          <View key={`p${i}`} style={[styles.meld, stagedPlayValid(all, p) ? styles.plannedOk : styles.plannedBad]}>
-            <View style={styles.cards}>
-              {displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').map((id, j) => (
-                <View key={id} style={j > 0 && styles.overlap}>
-                  <PlayingCard id={id} size="table" />
-                </View>
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
+        {plan.map((p, i) =>
+          p.meld === 'new' ? (
+            <Pressable
+              key={`plan${i}`}
+              ref={zoneRef?.(`planned:${i}`)}
+              collapsable={false}
+              disabled={!onAddTo}
+              onPress={() => onAddTo?.({ planned: i })}
+              style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
+              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').reverse()} />
+            </Pressable>
+          ) : null,
+        )}
+      </ScrollView>
+    </View>
+  )
+}
+
+function MeldCards({ ids }: { ids: readonly number[] }) {
+  return (
+    <View style={{ width: MELD_W, height: MELD_H + REVEAL * (ids.length - 1) }}>
+      {ids.map((id, i) => (
+        <View key={id} style={[styles.card, { top: i * REVEAL, zIndex: i }]}>
+          <PlayingCard id={id} size="meld" />
+        </View>
+      ))}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  area: { gap: space.xs, padding: space.sm, borderRadius: radius.md, borderWidth: 1, borderStyle: 'solid' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  meld: { padding: space.xxs, borderRadius: radius.sm, borderWidth: 1, borderColor: 'transparent', alignItems: 'flex-start', gap: 2 },
-  cards: { flexDirection: 'row' },
-  overlap: { marginStart: -14 },
-  plannedOk: { borderColor: color.accent, borderStyle: 'dashed' },
-  plannedBad: { borderColor: color.danger, borderStyle: 'dashed' },
-  pressed: { backgroundColor: color.raised },
+  side: { flex: 1, paddingHorizontal: 8, paddingVertical: 4, minHeight: 70 },
+  label: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11, marginBottom: 2 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start', paddingBottom: 4 },
+  empty: { color: 'rgba(244,239,226,0.4)', fontFamily: font.regular, fontSize: 12, paddingVertical: 14 },
+  meld: { padding: 2, borderRadius: 6, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center' },
+  ok: { borderColor: '#F2C94C', borderStyle: 'dashed' },
+  bad: { borderColor: '#FF8A80', borderStyle: 'dashed' },
+  clean: { backgroundColor: 'rgba(242,201,76,0.22)' },
+  dirty: { backgroundColor: 'rgba(255,255,255,0.10)' },
+  card: { position: 'absolute', left: 0 },
+  tag: { color: ON_FELT, fontFamily: font.medium, fontSize: 9, marginTop: 1 },
 })

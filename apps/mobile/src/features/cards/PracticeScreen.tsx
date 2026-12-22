@@ -1,7 +1,7 @@
 import { cards } from '@buraco/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BackButton } from '@/features/auth/screens/BackButton'
+import { goBackOr } from '@/features/auth/screens/BackButton'
 import { CardTable } from './CardTable'
 import { type Seat } from './model'
 
@@ -47,7 +47,7 @@ export function PracticeScreen() {
       onNextHand={() => setMatch((m) => cards.nextHand(m, Math.random))}
       onGameOver={() => setMatch(cards.newMatch(Math.random))}
       gameOverLabel={t('result.playAgain')}
-      header={<BackButton label={t('back')} fallback="/cards" />}
+      onBack={() => goBackOr('/cards')}
     />
   )
 }
