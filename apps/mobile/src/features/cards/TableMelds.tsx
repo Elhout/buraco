@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { font } from '@/theme/tokens'
-import { type CardTeam, type Staged, type StageTarget, displayOrder, meldFit, stagedPlayValid } from './model'
+import { type CardTeam, type Staged, type StageTarget, type MeldFit, displayOrder, meldFit, stagedPlayValid } from './model'
 import { CARD_SIZE, PlayingCard } from './PlayingCard'
 
 /** A drop target's native view (it can measure itself on screen). */
@@ -12,8 +12,7 @@ export type ZoneView = { measureInWindow: (cb: (x: number, y: number, w: number,
 export type ZoneRef = (key: string) => (view: ZoneView | null) => void
 
 /** How much of each stacked card shows: its corner index. */
-const BASE = { ...CARD_SIZE.meld, reveal: 19 }
-type Fit = { w: number; h: number; reveal: number }
+const BASE = CARD_SIZE.meld
 export const ON_FELT = '#F4EFE2'
 export const ON_FELT_MUTED = 'rgba(244,239,226,0.68)'
 
@@ -30,6 +29,7 @@ export function TableMelds({
   onAddTo,
   onNew,
   zoneRef,
+  weight = 1,
 }: {
   melds: readonly cards.TableMeld[]
   team: CardTeam
@@ -39,6 +39,8 @@ export function TableMelds({
   /** Tap your side (not a combination) to lay the selected cards down as a new combination. */
   onNew?: () => void
   zoneRef?: ZoneRef
+  /** This side's share of the table (the team with more combinations gets more room). */
+  weight?: number
 }) {
   const { t } = useTranslation('cards')
   const melds = all.filter((m) => m.team === team)
@@ -50,9 +52,9 @@ export function TableMelds({
     ...melds.map((m) => ({ n: m.cards.length + (plan.find((p) => p.meld === m.id)?.cards.length ?? 0), tag: cards.isBuraco(m) })),
     ...plan.filter((p) => p.meld === 'new').map((p) => ({ n: p.cards.length, tag: false })),
   ]
-  const fit: Fit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE) : BASE
+  const fit: MeldFit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE) : { ...BASE, reveal: 18, dir: 'down' }
   return (
-    <Pressable ref={zoneRef?.('side')} style={styles.side} collapsable={false} disabled={!onNew} onPress={onNew}>
+    <Pressable ref={zoneRef?.('side')} style={[styles.side, { flex: weight }]} collapsable={false} disabled={!onNew} onPress={onNew}>
       <Text style={styles.label}>{label}</Text>
       <ScrollView
         style={styles.scroll}
@@ -77,8 +79,13 @@ export function TableMelds({
                 adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
                 buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
               ]}>
-              <MeldCards ids={displayOrder(shown, m.kind).reverse()} fit={fit} />
-              {buraco ? <Text style={styles.tag}>{t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}</Text> : null}
+              <MeldCards ids={displayOrder(shown, m.kind)} fit={fit} />
+              {buraco ? (
+                // Never wider than the combination, so the fitting math holds.
+                <Text style={[styles.tag, { maxWidth: fit.dir === 'down' ? fit.w : undefined }]} numberOfLines={1}>
+                  {t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}
+                </Text>
+              ) : null}
             </Pressable>
           )
         })}
@@ -91,7 +98,7 @@ export function TableMelds({
               disabled={!onAddTo}
               onPress={() => onAddTo?.({ planned: i })}
               style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
-              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').reverse()} fit={fit} />
+              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set')} fit={fit} />
             </Pressable>
           ) : null,
         )}
@@ -100,11 +107,18 @@ export function TableMelds({
   )
 }
 
-function MeldCards({ ids, fit }: { ids: readonly number[]; fit: Fit }) {
+/**
+ * One combination, overlapped so each card's corner shows: stacked downward with the highest card
+ * on top (as on a real table), or spread across from low to high.
+ */
+function MeldCards({ ids, fit }: { ids: readonly number[]; fit: MeldFit }) {
+  const down = fit.dir === 'down'
+  const order = down ? [...ids].reverse() : ids
+  const spread = fit.reveal * (ids.length - 1)
   return (
-    <View style={{ width: fit.w, height: fit.h + fit.reveal * (ids.length - 1) }}>
-      {ids.map((id, i) => (
-        <View key={id} style={[styles.card, { top: i * fit.reveal, zIndex: i }]}>
+    <View style={{ width: down ? fit.w : fit.w + spread, height: down ? fit.h + spread : fit.h }}>
+      {order.map((id, i) => (
+        <View key={id} style={[styles.card, down ? { top: i * fit.reveal } : { start: i * fit.reveal, top: 0 }, { zIndex: i }]}>
           <PlayingCard id={id} dims={fit} />
         </View>
       ))}
@@ -123,6 +137,6 @@ const styles = StyleSheet.create({
   bad: { borderColor: '#FF8A80', borderStyle: 'dashed' },
   clean: { backgroundColor: 'rgba(242,201,76,0.22)' },
   dirty: { backgroundColor: 'rgba(255,255,255,0.10)' },
-  card: { position: 'absolute', left: 0 },
-  tag: { color: ON_FELT, fontFamily: font.medium, fontSize: 9, marginTop: 1 },
+  card: { position: 'absolute', start: 0 },
+  tag: { color: ON_FELT, fontFamily: font.medium, fontSize: 9, lineHeight: 12, marginTop: 1 },
 })

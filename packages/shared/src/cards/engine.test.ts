@@ -150,10 +150,20 @@ describe('morto and closing (Direct)', () => {
     expect(cardsAccountedFor(next)).toBe(true)
   })
 
-  it('with its morto taken, the team closes by playing out on the fly', () => {
+  it('nobody closes while the other team morto is still waiting', () => {
     const s = table({
       hands: [[c(10, 'H')], [c(4, 'S'), c(9, 'D')], [], []],
       mortos: [null, morto],
+      melds: [mine, buraco(2, 'A', [c(7, 'H'), c(8, 'H'), c(9, 'H')])],
+      mortoTaken: { A: true, B: false },
+    })
+    expect(fails(s, 0, { type: 'play', plays: [{ meld: 2, cards: [c(10, 'H')] }] })).toBe('morto_waiting')
+  })
+
+  it('with both mortos taken (or gone to the stock), the team closes by playing out on the fly', () => {
+    const s = table({
+      hands: [[c(10, 'H')], [c(4, 'S'), c(9, 'D')], [], []],
+      mortos: [null, null],
       melds: [mine, buraco(2, 'A', [c(7, 'H'), c(8, 'H'), c(9, 'H')])],
       mortoTaken: { A: true, B: false },
     })

@@ -13,6 +13,7 @@ import { LocaleProvider, Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
+import { lockPortrait } from '@/lib/orientation'
 import { ActivityIndicator, I18nManager, Platform, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -101,6 +102,8 @@ function RootNavigator() {
   }, [settled])
 
   useEffect(() => startOutbox(queryClient), [])
+  // Upright everywhere; card tables turn sideways while they are open.
+  useEffect(() => lockPortrait(), [])
   useEffect(() => watchSystemScheme(), [])
 
   // Only once the navigator is mounted and the app routes exist, so a tap that launched the app lands.

@@ -122,17 +122,35 @@ describe('hand order', () => {
 })
 
 describe('meldFit', () => {
-  const base = { w: 42, h: 59, reveal: 17 }
-  it('keeps full size when there is room', () => {
-    expect(meldFit([{ n: 3, tag: false }], 340, 200, base)).toEqual(base)
+  const base = { w: 48, h: 67 }
+  const rows = (fit: { w: number; h: number; reveal: number; dir: string }, n: number, cards: number, width: number) => {
+    const bw = (fit.dir === 'across' ? fit.w + fit.reveal * (cards - 1) : fit.w) + 7
+    const bh = (fit.dir === 'down' ? fit.h + fit.reveal * (cards - 1) : fit.h) + 7
+    const perRow = Math.max(1, Math.floor((width + 6) / (bw + 6)))
+    const r = Math.ceil(n / perRow)
+    return r * bh + (r - 1) * 6
+  }
+  it('grows the cards when there is room', () => {
+    expect(meldFit([{ n: 3, tag: false }], 340, 300, base).w).toBeGreaterThan(48)
   })
   it('shrinks so eight combinations fit without scrolling', () => {
-    const boxes = Array.from({ length: 8 }, () => ({ n: 4, tag: false }))
-    const fit = meldFit(boxes, 330, 180, base)
-    expect(fit.w).toBeLessThan(42)
-    const perRow = Math.floor((330 + 6) / (fit.w + 7 + 6))
-    const rows = Math.ceil(8 / perRow)
-    expect(rows * (fit.h + fit.reveal * 3 + 7) + (rows - 1) * 6).toBeLessThanOrEqual(180)
+    const fit = meldFit(
+      Array.from({ length: 8 }, () => ({ n: 4, tag: false })),
+      330,
+      180,
+      base,
+    )
+    expect(rows(fit, 8, 4, 330)).toBeLessThanOrEqual(180)
+  })
+  it('spreads combinations across in a wide, short space', () => {
+    const fit = meldFit(
+      Array.from({ length: 4 }, () => ({ n: 5, tag: false })),
+      800,
+      110,
+      base,
+    )
+    expect(fit.dir).toBe('across')
+    expect(rows(fit, 4, 5, 800)).toBeLessThanOrEqual(110)
   })
 })
 

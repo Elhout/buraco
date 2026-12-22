@@ -21,7 +21,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // 1.1.0: expo-audio (voice notes) is native code, so older APKs must not receive these updates
   // (runtimeVersion follows this). Players install the new APK once.
   version: '1.1.0',
-  orientation: 'portrait',
+  // Upright everywhere except card tables, which turn sideways (src/lib/orientation.ts).
+  orientation: 'default',
   icon: './assets/images/icon.png',
   scheme: 'buraco',
   userInterfaceStyle: 'automatic',
@@ -45,6 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   web: { output: 'single', favicon: './assets/images/favicon.png' },
   plugins: [
     'expo-router',
+    ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
     [
       'expo-splash-screen',
       { backgroundColor: BG_LIGHT, image: './assets/images/splash-icon.png', imageWidth: 76, dark: { backgroundColor: BG_DARK } },

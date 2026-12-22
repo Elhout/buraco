@@ -22,6 +22,7 @@ const MOVE_ERRORS = new Set<string>([
   'not_your_meld',
   'keep_two_cards',
   'need_buraco',
+  'morto_waiting',
   'empty_play',
 ] satisfies cards.MoveError[])
 
@@ -158,26 +159,40 @@ export interface MeldBox {
   readonly tag: boolean
 }
 
+/** How a combination's cards overlap: stacked downward (top corners show) or across (left corners show). */
+export type MeldDir = 'down' | 'across'
+
+export interface MeldFit {
+  readonly w: number
+  readonly h: number
+  /** How much of each covered card shows. */
+  readonly reveal: number
+  readonly dir: MeldDir
+}
+
 /**
- * The biggest card size (and overlap) at which every combination fits the space without scrolling:
- * combinations wrap into rows; a smaller card first, then a tighter overlap, until it fits.
+ * The biggest cards at which every combination fits the space without scrolling. Combinations
+ * wrap into rows; each stacks downward or spreads across, whichever allows bigger cards (across
+ * suits a wide, short space such as a phone turned sideways). Cards grow when there is room.
  */
 export function meldFit(
   boxes: readonly MeldBox[],
   width: number,
   height: number,
-  base: { readonly w: number; readonly h: number; readonly reveal: number },
-): { w: number; h: number; reveal: number } {
+  base: { readonly w: number; readonly h: number },
+): MeldFit {
   const GAP = 6
   const FRAME = 7 // padding and border around each combination
-  const TAG = 12
-  const fits = (w: number, h: number, reveal: number): boolean => {
+  const TAG = 20 // the clean / dirty buraco label under a combination
+  const fits = (f: MeldFit): boolean => {
     let x = 0
     let rowH = 0
     let total = 0
     for (const b of boxes) {
-      const bw = w + FRAME
-      const bh = h + reveal * (b.n - 1) + FRAME + (b.tag ? TAG : 0)
+      const spread = f.reveal * (b.n - 1)
+      const bw = (f.dir === 'across' ? f.w + spread : f.w) + FRAME
+      const bh = (f.dir === 'down' ? f.h + spread : f.h) + FRAME + (b.tag ? TAG : 0)
+      if (bw > width) return false
       if (x > 0 && x + bw > width) {
         total += rowH + GAP
         x = 0
@@ -186,22 +201,39 @@ export function meldFit(
       x += bw + GAP
       rowH = Math.max(rowH, bh)
     }
-    return total + rowH <= height
+    // A few pixels spare for the area's bottom padding and rounding.
+    return total + rowH <= height - 6
   }
-  const size = (s: number, r: number) => ({
-    w: Math.round(base.w * s),
-    h: Math.round(base.h * s),
-    reveal: Math.max(6, Math.round(base.reveal * r)),
-  })
-  for (let s = 1; s >= 0.6; s -= 0.05) {
-    const c = size(s, s)
-    if (fits(c.w, c.h, c.reveal)) return c
+  const at = (s: number, dir: MeldDir, tight = 1, floor = 6): MeldFit => {
+    const w = Math.round(base.w * s)
+    const h = Math.round(base.h * s)
+    // Enough of each covered card to read its corner: a quarter of the height, a third of the width.
+    const reveal = Math.max(floor, Math.round((dir === 'down' ? h * 0.27 : w * 0.34) * tight))
+    return { w, h, reveal, dir }
   }
-  for (let r = 0.55; r >= 0.3; r -= 0.05) {
-    const c = size(0.6, r)
-    if (fits(c.w, c.h, c.reveal)) return c
+  for (let s = 1.5; s >= 0.6; s -= 0.05) {
+    for (const dir of ['down', 'across'] as const) {
+      const f = at(s, dir)
+      if (fits(f)) return f
+    }
   }
-  return size(0.6, 0.3)
+  // Still too many: overlap tighter, then smaller still. Past that the area scrolls.
+  for (const s of [0.6, 0.5, 0.45]) {
+    for (let tight = 0.8; tight >= 0.4; tight -= 0.05) {
+      for (const dir of ['down', 'across'] as const) {
+        const f = at(s, dir, tight)
+        if (fits(f)) return f
+      }
+    }
+  }
+  // Tiny screens: smaller cards with just the corner index showing.
+  for (const s of [0.4, 0.35]) {
+    for (const dir of ['down', 'across'] as const) {
+      const f = at(s, dir, 0.4, 4)
+      if (fits(f)) return f
+    }
+  }
+  return at(0.35, 'down', 0.4, 4)
 }
 
 /** Whole seconds left before a deadline (ISO time), never below zero. */

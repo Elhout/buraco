@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons'
 import { cards } from '@buraco/shared'
 import * as Haptics from 'expo-haptics'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { I18nManager, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
+import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientation'
 import { font } from '@/theme/tokens'
 import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
@@ -89,6 +90,12 @@ export function CardTable({
   // Turned sideways: the table on one side, your hand and buttons on the other.
   const window = useWindowDimensions()
   const landscape = window.width > window.height
+  // Card tables are played sideways: turn the screen where the app can, otherwise ask.
+  useEffect(() => {
+    lockLandscape()
+    return lockPortrait
+  }, [])
+  const askToTurn = !landscape && (Platform.OS === 'web' || canLockOrientation)
   const [dismissed, setDismissed] = useState<number | null>(null)
   // Drop targets and where they were on screen when the drag started (mutable, never rendered).
   const [targets] = useState(() => ({ zones: new Map<string, ZoneView>(), rects: new Map<string, Rect>() }))
@@ -110,14 +117,15 @@ export function CardTable({
   if (!myTurn && seen.fresh.length > 0) setSeen({ ...seen, fresh: [] })
   const fresh = myTurn ? seen.fresh : []
 
-  const act = async (move: cards.Move): Promise<void> => {
+  /** Sends a move; once it is played, the plan becomes `after` (combinations still unfinished). */
+  const act = async (move: cards.Move, after: Staged = []): Promise<void> => {
     if (busy) return
     setBusy(true)
     try {
       const outcome = await onMove(move)
       if (outcome === null) {
         setSelected([])
-        setStaged([])
+        setStaged(after)
         setError(null)
         void Haptics.selectionAsync()
       } else {
@@ -151,9 +159,14 @@ export function CardTable({
     setSelected([])
     setError(null)
     setStaged(next)
-    // As soon as everything planned makes valid combinations, lay it down: no extra button.
-    if (next.length > 0 && next.every((p) => stagedPlayValid(view.melds, p))) void act({ type: 'play', plays: next })
-    else void Haptics.selectionAsync()
+    // Every valid combination goes down at once (no extra button); unfinished ones wait for more cards.
+    const ready = next.filter((p) => stagedPlayValid(view.melds, p))
+    if (ready.length > 0) {
+      void act(
+        { type: 'play', plays: ready },
+        next.filter((p) => !ready.includes(p)),
+      )
+    } else void Haptics.selectionAsync()
   }
   const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const discard = (id: number): void => {
@@ -221,7 +234,7 @@ export function CardTable({
   const sideLabel = (key: 'table.us' | 'table.them', team: cards.CardTeam): string =>
     view.mortoTaken[team] ? `${t(key, { team })} · ${t('mortoTakenTag')}` : t(key, { team })
 
-  const seat = (offset: 1 | 2 | 3) => {
+  const seat = (offset: 1 | 2 | 3, narrow = false) => {
     const s = relativeSeat(mySeat, offset)
     return (
       <SeatBadge
@@ -229,8 +242,156 @@ export function CardTable({
         count={view.handCounts[s] ?? 0}
         active={!over && view.turn === s}
         team={cards.teamOfSeat(s)}
-        vertical={offset !== 2}
+        narrow={narrow}
       />
+    )
+  }
+
+  const piles = (
+    <View style={[styles.piles, landscape && styles.pilesWide]}>
+      <Pressable
+        disabled={!myDraw || busy}
+        onPress={() => void act({ type: 'draw' })}
+        style={styles.pile}
+        accessibilityRole="button"
+        accessibilityLabel={t('actions.draw')}>
+        <CardBack w={CARD_SIZE.pile.w} h={CARD_SIZE.pile.h} count={view.stockCount} />
+        <Text style={styles.pileLabel}>{t('stock')}</Text>
+      </Pressable>
+      <Pressable
+        ref={zoneRef('discard')}
+        collapsable={false}
+        disabled={!myDraw || pile.length === 0 || busy}
+        onPress={() => void act({ type: 'take' })}
+        style={[styles.pile, styles.discard, myDraw && pile.length > 0 && styles.glow]}
+        accessibilityRole="button"
+        accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
+        {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
+        <View style={[styles.pileSpread, { height: CARD_SIZE.pile.h + 6 }]} onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
+          {pile.length === 0 ? <View style={styles.emptyPile} /> : null}
+          {pile.map((id, i) => {
+            const j = pileJitter(id)
+            const left = (pileWidth - (CARD_SIZE.pile.w + spread.step * (pile.length - 1))) / 2 + i * spread.step
+            return (
+              <View key={id} style={{ position: 'absolute', left, top: 3 + j.dy, transform: [{ rotate: `${j.rotate}deg` }] }}>
+                <PlayingCard id={id} size="pile" />
+              </View>
+            )
+          })}
+        </View>
+        <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
+      </Pressable>
+    </View>
+  )
+  // Each side's share of the table grows with its cards on it, so the busier side gets more room.
+  const weight = (team: cards.CardTeam): number =>
+    30 + view.melds.filter((m) => m.team === team).reduce((n, m) => n + m.cards.length + 3, 0)
+  const themMelds = <TableMelds melds={view.melds} team={theirTeam} label={sideLabel('table.them', theirTeam)} weight={weight(theirTeam)} />
+  const usMelds = (
+    <TableMelds
+      melds={view.melds}
+      team={myTeam}
+      weight={weight(myTeam) + plan.reduce((n, p) => n + p.cards.length, 0)}
+      label={sideLabel('table.us', myTeam)}
+      onNew={myPlay && selected.length > 0 ? () => plan_('new', selected) : undefined}
+      staged={plan}
+      zoneRef={zoneRef}
+      onAddTo={myPlay && selected.length > 0 ? (target) => plan_(target, selected) : undefined}
+    />
+  )
+
+  const statusEl = (
+    <View style={styles.statusArea}>
+      {error ? (
+        <Pressable onPress={() => setError(null)} style={styles.error} accessibilityRole="alert">
+          <Text style={styles.errorText}>{t(`errors.${error}`)}</Text>
+        </Pressable>
+      ) : status ? (
+        <Text style={[styles.status, myTurn && styles.statusMine]} numberOfLines={1}>
+          {status}
+        </Text>
+      ) : null}
+      {lastText && !error ? (
+        <Text style={styles.last} numberOfLines={1}>
+          {lastText}
+        </Text>
+      ) : null}
+    </View>
+  )
+  const sortEl = (
+    <View style={styles.sorts}>
+      {(['suit', 'rank', 'custom'] as const).map((k) => (
+        <Pressable
+          key={k}
+          accessibilityRole="button"
+          accessibilityState={{ selected: sortBy === k }}
+          onPress={() => {
+            if (k === 'custom' && sortBy !== 'custom') setMyOrder(shownHand)
+            setSortBy(k)
+          }}
+          hitSlop={6}
+          style={[styles.sortChip, sortBy === k && styles.sortChipOn]}>
+          <Text style={[styles.sort, sortBy === k && styles.sortOn]}>{t(`sort.${k}`)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  )
+  const handEl = (
+    <HandFan
+      cards={shownHand}
+      selected={selected}
+      fresh={fresh}
+      onTap={toggle}
+      onDoubleTap={discard}
+      onDrop={drop}
+      onDragStart={measure}
+      fanRef={zoneRef('hand')}
+    />
+  )
+  const actionsEl = (
+    <View style={[styles.actions, landscape && styles.actionsWide]}>
+      {myDraw ? (
+        <>
+          <TableButton label={t('actions.draw')} tone="gold" disabled={busy} onPress={() => void act({ type: 'draw' })} />
+          <TableButton
+            label={t('actions.take', { n: formatNumber(view.discard.length) })}
+            disabled={view.discard.length === 0 || busy}
+            onPress={() => void act({ type: 'take' })}
+          />
+        </>
+      ) : null}
+      {myPlay ? (
+        <>
+          {plan.length > 0 ? (
+            <TableButton label={t('actions.clear')} onPress={() => setStaged([])} />
+          ) : (
+            <TableButton
+              label={t('actions.discard')}
+              tone="gold"
+              disabled={selected.length !== 1 || busy}
+              onPress={() => selected[0] !== undefined && discard(selected[0])}
+            />
+          )}
+        </>
+      ) : null}
+      {over && dismissed === view.handNo ? (
+        <TableButton
+          label={view.winner ? gameOverLabel : t('result.nextHand')}
+          tone="gold"
+          onPress={view.winner ? onGameOver : onNextHand}
+        />
+      ) : null}
+    </View>
+  )
+
+  if (askToTurn) {
+    return (
+      <View style={[styles.root, styles.turn]}>
+        <Ionicons name="phone-landscape-outline" size={64} color="#F2C94C" />
+        <Text style={styles.turnTitle}>{t('turnPhone.title')}</Text>
+        <Text style={styles.turnBody}>{t('turnPhone.body')}</Text>
+        <TableButton label={t('back')} onPress={onBack} />
+      </View>
     )
   }
 
@@ -241,7 +402,7 @@ export function CardTable({
           <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>
             <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={22} color={ON_FELT} />
           </Pressable>
-          <View style={styles.scorePill}>
+          <View style={[styles.scorePill, landscape && styles.scorePillWide]}>
             <Text style={[styles.score, styles.us]}>
               {t('table.us', { team: myTeam })} {formatNumber(view.totals[myTeam])}
             </Text>
@@ -250,6 +411,13 @@ export function CardTable({
               {t('table.them', { team: theirTeam })} {formatNumber(view.totals[theirTeam])}
             </Text>
           </View>
+          {landscape ? (
+            // Sideways, the status and the sort buttons share the top bar, so the table keeps its height.
+            <>
+              <View style={styles.wideStatus}>{statusEl}</View>
+              {sortEl}
+            </>
+          ) : null}
           {deadline && !over ? (
             <TurnTimer deadline={deadline} onTimeout={onTimeout} />
           ) : (
@@ -267,141 +435,46 @@ export function CardTable({
           ) : null}
         </View>
         {notice}
-        <View style={[styles.body, landscape && styles.bodyWide]}>
-          <View style={styles.table}>
-            <View style={styles.partnerRow}>{seat(2)}</View>
-            <TableMelds melds={view.melds} team={theirTeam} label={sideLabel('table.them', theirTeam)} />
-            <View style={styles.middle}>
-              {seat(1)}
-              <View style={styles.piles}>
-                <Pressable
-                  disabled={!myDraw || busy}
-                  onPress={() => void act({ type: 'draw' })}
-                  style={styles.pile}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('actions.draw')}>
-                  <CardBack w={CARD_SIZE.pile.w} h={CARD_SIZE.pile.h} count={view.stockCount} />
-                  <Text style={styles.pileLabel}>{t('stock')}</Text>
-                </Pressable>
-                <Pressable
-                  ref={zoneRef('discard')}
-                  collapsable={false}
-                  disabled={!myDraw || pile.length === 0 || busy}
-                  onPress={() => void act({ type: 'take' })}
-                  style={[styles.pile, styles.discard, myDraw && pile.length > 0 && styles.glow]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
-                  {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
-                  <View
-                    style={[styles.pileSpread, { height: CARD_SIZE.pile.h + 6 }]}
-                    onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
-                    {pile.length === 0 ? <View style={styles.emptyPile} /> : null}
-                    {pile.map((id, i) => {
-                      const j = pileJitter(id)
-                      const left = (pileWidth - (CARD_SIZE.pile.w + spread.step * (pile.length - 1))) / 2 + i * spread.step
-                      return (
-                        <View key={id} style={{ position: 'absolute', left, top: 3 + j.dy, transform: [{ rotate: `${j.rotate}deg` }] }}>
-                          <PlayingCard id={id} size="pile" />
-                        </View>
-                      )
-                    })}
-                  </View>
-                  <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
-                </Pressable>
+        {landscape ? (
+          // Sideways (how card tables are played): our combinations and theirs side by side, the
+          // stock and pile between them, the other players at the edges, your hand along the bottom.
+          <View style={styles.body}>
+            <View style={[styles.table, styles.tableWide]}>
+              <View style={styles.edgeSeat}>{seat(1, true)}</View>
+              <View style={styles.half}>{usMelds}</View>
+              <View style={[styles.centerColumn, { width: Math.round(Math.min(200, Math.max(150, window.width * 0.22))) }]}>
+                <View style={styles.centerSeat}>{seat(2)}</View>
+                {piles}
+                {actionsEl}
               </View>
-              {seat(3)}
+              <View style={styles.half}>{themMelds}</View>
+              <View style={styles.edgeSeat}>{seat(3, true)}</View>
             </View>
-            <TableMelds
-              melds={view.melds}
-              team={myTeam}
-              label={sideLabel('table.us', myTeam)}
-              onNew={myPlay && selected.length > 0 ? () => plan_('new', selected) : undefined}
-              staged={plan}
-              zoneRef={zoneRef}
-              onAddTo={myPlay && selected.length > 0 ? (target) => plan_(target, selected) : undefined}
-            />
+            {/* Like a real table, the hand runs off the bottom edge: the corners are what you read. */}
+            <View style={styles.wideHand}>{handEl}</View>
           </View>
-          <View style={landscape ? styles.panelWide : null}>
-            <View style={styles.statusArea}>
-              {error ? (
-                <Pressable onPress={() => setError(null)} style={styles.error} accessibilityRole="alert">
-                  <Text style={styles.errorText}>{t(`errors.${error}`)}</Text>
-                </Pressable>
-              ) : status ? (
-                <Text style={[styles.status, myTurn && styles.statusMine]} numberOfLines={1}>
-                  {status}
-                </Text>
-              ) : null}
-              {lastText && !error ? (
-                <Text style={styles.last} numberOfLines={1}>
-                  {lastText}
-                </Text>
-              ) : null}
+        ) : (
+          <View style={styles.body}>
+            <View style={styles.table}>
+              {/* The other three players in one slim row, so the combinations get the table. */}
+              <View style={styles.seatStrip}>
+                {seat(1)}
+                {seat(2)}
+                {seat(3)}
+              </View>
+              {themMelds}
+              <View style={styles.middle}>{piles}</View>
+              {usMelds}
             </View>
+            {statusEl}
             <View style={styles.handHead}>
               <Text style={styles.handLabel}>{t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}</Text>
-              <View style={styles.sorts}>
-                {(['suit', 'rank', 'custom'] as const).map((k) => (
-                  <Pressable
-                    key={k}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: sortBy === k }}
-                    onPress={() => {
-                      if (k === 'custom' && sortBy !== 'custom') setMyOrder(shownHand)
-                      setSortBy(k)
-                    }}
-                    hitSlop={6}
-                    style={[styles.sortChip, sortBy === k && styles.sortChipOn]}>
-                    <Text style={[styles.sort, sortBy === k && styles.sortOn]}>{t(`sort.${k}`)}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              {sortEl}
             </View>
-            <HandFan
-              cards={shownHand}
-              selected={selected}
-              fresh={fresh}
-              onTap={toggle}
-              onDoubleTap={discard}
-              onDrop={drop}
-              onDragStart={measure}
-              fanRef={zoneRef('hand')}
-            />
-            <View style={styles.actions}>
-              {myDraw ? (
-                <>
-                  <TableButton label={t('actions.draw')} tone="gold" disabled={busy} onPress={() => void act({ type: 'draw' })} />
-                  <TableButton
-                    label={t('actions.take', { n: formatNumber(view.discard.length) })}
-                    disabled={view.discard.length === 0 || busy}
-                    onPress={() => void act({ type: 'take' })}
-                  />
-                </>
-              ) : null}
-              {myPlay ? (
-                <>
-                  {plan.length > 0 ? (
-                    <TableButton label={t('actions.clear')} onPress={() => setStaged([])} />
-                  ) : (
-                    <TableButton
-                      label={t('actions.discard')}
-                      tone="gold"
-                      disabled={selected.length !== 1 || busy}
-                      onPress={() => selected[0] !== undefined && discard(selected[0])}
-                    />
-                  )}
-                </>
-              ) : null}
-              {over && dismissed === view.handNo ? (
-                <TableButton
-                  label={view.winner ? gameOverLabel : t('result.nextHand')}
-                  tone="gold"
-                  onPress={view.winner ? onGameOver : onNextHand}
-                />
-              ) : null}
-            </View>
+            {handEl}
+            {actionsEl}
           </View>
-        </View>
+        )}
       </SafeAreaView>
       {over && dismissed !== view.handNo ? (
         <HandResultSheet
@@ -417,36 +490,33 @@ export function CardTable({
   )
 }
 
+/** A player at the table: initial, name and how many cards they hold; framed while it is their turn. */
 function SeatBadge({
   name,
   count,
   active,
   team,
-  vertical,
+  narrow,
 }: {
   name: string
   count: number
   active: boolean
   team: cards.CardTeam
-  vertical: boolean
+  /** Stacked (avatar over name over cards), for the edges of a sideways table. */
+  narrow: boolean
 }) {
-  const backs = Math.min(count, vertical ? 6 : 8)
   return (
-    <View style={[styles.seat, vertical && styles.seatSide, active && styles.seatActive]}>
+    <View style={[styles.seat, narrow && styles.seatNarrow, active && styles.seatActive]}>
       <View style={[styles.avatar, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
         <Text style={styles.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
       </View>
-      <Text style={styles.seatName} numberOfLines={1}>
+      <Text style={[styles.seatName, narrow && styles.seatNameNarrow]} numberOfLines={1}>
         {name}
       </Text>
-      <View style={[styles.backs, vertical && { flexDirection: 'column' }]}>
-        {Array.from({ length: backs }, (_, i) => (
-          <View key={i} style={vertical ? { marginTop: i ? -24 : 0 } : { marginStart: i ? -12 : 0 }}>
-            <CardBack w={vertical ? 22 : 16} h={vertical ? 30 : 23} />
-          </View>
-        ))}
+      <View style={styles.seatCards}>
+        <CardBack w={16} h={22} />
+        <Text style={styles.seatCount}>{count}</Text>
       </View>
-      <Text style={styles.seatCount}>{count}</Text>
     </View>
   )
 }
@@ -495,6 +565,9 @@ function lastMoveText(t: T, last: cards.LastMove, name: string): string {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#123A29' },
+  turn: { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
+  turnTitle: { color: ON_FELT, fontFamily: font.semibold, fontSize: 20, textAlign: 'center' },
+  turnBody: { color: ON_FELT_MUTED, fontFamily: font.regular, fontSize: 14, textAlign: 'center' },
   safe: { flex: 1, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
@@ -514,10 +587,17 @@ const styles = StyleSheet.create({
   scoreSep: { color: ON_FELT_MUTED },
   handNo: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12 },
   body: { flex: 1 },
-  bodyWide: { flexDirection: 'row', gap: 8 },
-  panelWide: { flex: 1, justifyContent: 'flex-end' },
+  tableWide: { flexDirection: 'row', paddingHorizontal: 2, gap: 2 },
+  edgeSeat: { width: 58, justifyContent: 'center', alignItems: 'center' },
+  half: { flex: 1 },
+  centerColumn: { justifyContent: 'center', gap: 6, alignItems: 'stretch' },
+  centerSeat: { alignItems: 'center', flexShrink: 0 },
+  wideHand: { marginBottom: -28 },
+  wideStatus: { flex: 1, minWidth: 0 },
+  scorePillWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  pilesWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignItems: 'center', paddingVertical: 6, marginHorizontal: 0 },
   table: {
-    flex: 1.3,
+    flex: 1,
     backgroundColor: FELT,
     borderRadius: 26,
     borderWidth: 5,
@@ -525,7 +605,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     overflow: 'hidden',
   },
-  partnerRow: { alignItems: 'center' },
+  seatStrip: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, paddingHorizontal: 4 },
   middle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
   piles: {
     flex: 1,
@@ -552,8 +632,19 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: 'rgba(244,239,226,0.4)',
   },
-  seat: { alignItems: 'center', gap: 2, padding: 4, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent', flexDirection: 'row' },
-  seatSide: { flexDirection: 'column', width: 64 },
+  seat: {
+    flexShrink: 1,
+    alignItems: 'center',
+    gap: 4,
+    padding: 3,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    flexDirection: 'row',
+  },
+  seatNarrow: { flexDirection: 'column', gap: 2, paddingHorizontal: 2 },
+  seatNameNarrow: { maxWidth: 54, fontSize: 10 },
+  seatCards: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   seatActive: { borderColor: '#F2C94C', backgroundColor: 'rgba(242,201,76,0.15)' },
   avatar: {
     width: 26,
@@ -565,10 +656,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.3)',
   },
   avatarText: { color: ON_FELT, fontFamily: font.semibold, fontSize: 12 },
-  seatName: { color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 62 },
-  backs: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 4 },
+  seatName: { flexShrink: 1, color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 80 },
   seatCount: { color: ON_FELT_MUTED, fontFamily: font.score, fontSize: 13 },
-  statusArea: { minHeight: 38, justifyContent: 'center', alignItems: 'center', paddingTop: 4 },
+  statusArea: { minHeight: 34, justifyContent: 'center', alignItems: 'center', paddingTop: 4 },
   status: { color: ON_FELT_MUTED, fontFamily: font.semibold, fontSize: 13 },
   statusMine: { color: '#F2C94C' },
   last: { color: 'rgba(244,239,226,0.55)', fontFamily: font.regular, fontSize: 11 },
@@ -590,6 +680,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 4,
   },
+  actionsWide: { minHeight: 0, gap: 6, paddingBottom: 0 },
   button: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999 },
   buttonGold: { backgroundColor: '#F2C94C' },
   buttonLight: { backgroundColor: 'rgba(255,255,255,0.16)' },
