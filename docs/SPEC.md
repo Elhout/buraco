@@ -290,6 +290,76 @@ Rules
 - Game-started and tournament pushes are per-user toggles in Profile.
 - Message text is sent in the recipient's language.
 
+## Cards tab: playable Buraco (planned)
+
+A new tab where four club members play Buraco on their own phones. Everything above stays as it is; each card game drives a normal scoreboard game, so live score, history, stats and notifications keep working. Status: rules agreed (Phase 0), not built yet.
+
+### Rules: Professional, Direct, Makart
+
+The club plays the "Professional" variant with Direct closing and the Makart option (the same variant offered by common Buraco apps; we implement the rules only, with our own design).
+
+**Cards and deal**
+- Two French decks without jokers: 104 cards. The **2 is the only wild card**.
+- Each player gets 11 cards, dealt one at a time. Two extra piles of 11 cards (the **morto**) are set aside.
+- 2 vs 2, partners sit opposite. (1 vs 1 can come later.)
+
+**A turn**
+1. Draw the top card of the stock, **or** take the **whole discard pile**.
+   - **Makart:** a player with exactly 1 card in hand may not take a discard pile of exactly 1 card; they must draw from the stock.
+2. Meld: lay down new combinations and/or add cards to the team's combinations already on the table.
+3. Discard one card (except when finishing "on the fly", below).
+
+**Combinations (melds)**
+- A **run**: 3 or more cards of the same suit in order (5♥ 6♥ 7♥).
+- A **set**: 3 or more cards of the same value, any suits (7♣ 7♦ 7♠).
+- At most **one wild 2** per combination. A 2 sitting in its own place in a run (A♥ 2♥ 3♥) is a natural card, not a wild.
+- Combinations belong to the team; both partners can add to them.
+
+**Buraco (7+ cards; the "canasta")**
+- **Clean** (no wild 2, or the 2 only in its own place): +200.
+- **Dirty** (a wild 2 not in its own place): +100. Once a buraco has been dirty it stays dirty, even if the 2 is later moved to its own place.
+- A buraco made entirely of 2s ends the game at once as a win for that team.
+
+**Taking the morto (Direct)**
+- A player takes a morto only by playing **all** the cards in hand **"on the fly"**: everything melded, no discard. Running out by discarding the last card does **not** give the morto.
+- To take the morto the team must already have **at least one buraco**.
+- The player picks up the morto and keeps playing with it in the same turn.
+- A team may take both mortos if the other team has not taken the second one yet.
+
+**Closing the hand (Direct)**
+- After the team has taken its morto, a player closes by playing all their cards **on the fly** (no discard).
+- The team needs at least one buraco to close.
+
+**Card values**
+| Card | Points |
+| --- | --- |
+| 3, 4, 5, 6, 7 | 5 |
+| 2, 8, 9, 10, J, Q, K | 10 |
+| A | 15 |
+
+**Scoring a hand** (per team)
+- \+ value of every card in the team's combinations
+- \+ 200 per clean buraco, + 100 per dirty buraco
+- \+ 100 for closing
+- − 100 if the team never took a morto
+- − value of every card left in the team's hands when the other team closes
+
+Each hand's two team scores become one round of the linked scoreboard game (no PIN, entered by the server). The game ends at the club target (2,000) with the usual "end game or keep playing" question. The exact-cut bonus does not exist online.
+
+**Still to confirm**
+- Ace: low (A 2 3), high (Q K A), or both? (No wrap-around K A 2.)
+- The "75 points rule" (from 1,000 points on, a team must score at least 75 in a hand or lose 20, rising by 20 each miss): use it or not?
+
+### Build phases
+0. Rules spec (this section).
+1. Rules engine in `packages/shared` (pure TypeScript, deterministic, heavily tested; bot-vs-bot simulations).
+2. Practice mode: one player against three computer players, fully on the phone.
+3. Online tables: server-authoritative moves (an Edge Function runs the shared engine and saves with a version check), hidden hands protected by RLS (a player reads only their own hand; the deck is server-only), Realtime for the table.
+4. Score link: each hand becomes a round of a normal scoreboard game.
+5. Protection: on Android, screenshots and screen sharing are blocked on the table screen; browsers (iPhone web, computers) cannot detect either, so those players show an "unprotected device" badge and "left the game screen" alerts go to the table and the game log. A club setting can limit tables to protected devices. A native iPhone app (needs an Apple Developer account) can later detect screenshots and recording.
+6. Voice: optional voice room for the four players (mic off by default, speaker on, optional push-to-talk) through a hosted voice service; needs Android 1.2.0.
+7. Polish: turn timer with a safe automatic move, reconnecting to the same seat, replays from the move log, sounds, tutorial.
+
 ## Build phases and Claude Code hand-off
 
 Four phases, each shippable to TestFlight on its own; phase 1 is playable in a week of evenings.
