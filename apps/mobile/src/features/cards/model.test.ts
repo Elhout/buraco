@@ -2,6 +2,7 @@ import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
 import {
   arrivedCards,
+  pileSpread,
   customOrder,
   secondsLeft,
   displayOrder,
@@ -153,5 +154,19 @@ describe('turn timer and new cards', () => {
         Array.from({ length: 12 }, (_, i) => i + 1),
       ),
     ).toEqual([])
+  })
+})
+
+describe('pileSpread', () => {
+  it('shows every card when they fit', () => {
+    expect(pileSpread(6, 200, 56)).toEqual({ step: 22, shown: 6 })
+    expect(pileSpread(12, 200, 56).shown).toBe(12)
+  })
+  it('shows the newest cards that fit when the pile is long', () => {
+    expect(pileSpread(40, 200, 56)).toEqual({ step: 9, shown: 17 })
+  })
+  it('handles an empty or single-card pile', () => {
+    expect(pileSpread(0, 200, 56)).toEqual({ step: 0, shown: 0 })
+    expect(pileSpread(1, 200, 56)).toEqual({ step: 0, shown: 1 })
   })
 })

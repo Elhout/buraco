@@ -214,3 +214,20 @@ export function arrivedCards(before: readonly number[], after: readonly number[]
   const added = after.filter((id) => !had.has(id))
   return added.length >= 11 ? [] : added
 }
+
+/**
+ * How the discard pile spreads across the space it has: every card when they fit (the newest on
+ * top, at the end), otherwise the newest that fit at the tightest overlap.
+ */
+export function pileSpread(count: number, width: number, cardWidth: number): { step: number; shown: number } {
+  const MAX_STEP = 22
+  const MIN_STEP = 9
+  if (count <= 1) return { step: 0, shown: count }
+  const room = Math.max(0, width - cardWidth)
+  const step = Math.min(MAX_STEP, room / (count - 1))
+  if (step >= MIN_STEP) return { step, shown: count }
+  return { step: MIN_STEP, shown: Math.min(count, Math.floor(room / MIN_STEP) + 1) }
+}
+
+/** A small fixed tilt and nudge per card, so the pile looks thrown rather than stacked. */
+export const pileJitter = (id: number): { rotate: number; dy: number } => ({ rotate: ((id * 37) % 11) - 5, dy: ((id * 13) % 5) - 2 })
