@@ -13,9 +13,9 @@ import { SUIT_SYMBOL, rankLabel } from './model'
 export type CardSize = 'hand' | 'pile' | 'meld'
 
 export const CARD_SIZE: Readonly<Record<CardSize, { w: number; h: number }>> = {
-  hand: { w: 56, h: 78 },
-  pile: { w: 48, h: 67 },
-  meld: { w: 42, h: 59 },
+  hand: { w: 66, h: 92 },
+  pile: { w: 56, h: 78 },
+  meld: { w: 48, h: 67 },
 }
 
 export const FELT = '#1D5C40'

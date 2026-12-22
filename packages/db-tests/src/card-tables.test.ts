@@ -200,3 +200,35 @@ describe('end_card_table', () => {
     })
   })
 })
+
+describe('card tables: turn timer', () => {
+  it('a table can be opened with 30, 45 or 60 seconds a turn, or no timer', async () => {
+    await inTx(db, async (tx) => {
+      await actAs(tx, p(0))
+      const timed = await rpc<string>(tx, 'public.create_card_table($1, $2)', [club.clubId, 45])
+      const free = await rpc<string>(tx, 'public.create_card_table($1)', [club.clubId])
+      await tx.exec('reset role')
+      const { rows } = await tx.query<{ id: string; turn_seconds: number | null }>(
+        'select id, turn_seconds from public.card_tables where id = any($1)',
+        [[timed, free]],
+      )
+      expect(Object.fromEntries(rows.map((r) => [r.id, r.turn_seconds]))).toEqual({ [timed]: 45, [free]: null })
+    })
+  })
+
+  it('refuses any other turn time', async () => {
+    await inTx(db, async (tx) => {
+      await actAs(tx, p(0))
+      await rejects(tx, () => rpc(tx, 'public.create_card_table($1, $2)', [club.clubId, 10]), /turn time/)
+    })
+  })
+
+  it('the Edge Function reads the turn time with the table', async () => {
+    await inTx(db, async (tx) => {
+      await actAs(tx, p(0))
+      const id = await rpc<string>(tx, 'public.create_card_table($1, $2)', [club.clubId, 30])
+      const loaded = await asService(tx, () => rpc<{ table: { turn_seconds: number } }>(tx, 'public.card_table_load($1)', [id]))
+      expect(loaded.table.turn_seconds).toBe(30)
+    })
+  })
+})

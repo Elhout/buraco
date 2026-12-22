@@ -104,6 +104,8 @@ export function OnlineTableScreen() {
         mySeat={mySeat}
         seatName={(seat) => nameOf(row.seats.find((s) => s.seat === seat)?.userId ?? null)}
         onMove={(move) => act({ action: 'move', move })}
+        deadline={row.view.deadline ?? null}
+        onTimeout={() => void act({ action: 'timeout' })}
         onNextHand={() => void act({ action: 'next_hand' })}
         onGameOver={() => router.replace('/cards')}
         gameOverLabel={t('online.backToCards')}

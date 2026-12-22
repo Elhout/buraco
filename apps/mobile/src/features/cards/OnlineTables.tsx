@@ -2,12 +2,12 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { Button, Card, ErrorText, Stack, Text } from '@/components/ui'
+import { Button, Card, ErrorText, Segmented, Stack, Text } from '@/components/ui'
 import { useUserId } from '@/features/auth/SessionProvider'
 import { useClubMembers } from '@/features/clubs/members'
 import { useCurrentClub } from '@/features/clubs/ClubProvider'
 import { color, radius, space, teamColor } from '@/theme/tokens'
-import { type CardTableRow, createTable, useOpenTables } from './api'
+import { type CardTableRow, TURN_SECONDS, type TurnSeconds, createTable, useOpenTables } from './api'
 
 /** The Cards tab's club tables: open a new one, or join one that is waiting or being played. */
 export function OnlineTables() {
@@ -17,13 +17,14 @@ export function OnlineTables() {
   const tables = useOpenTables(club.id)
   const { nameOf } = useClubMembers(club.id)
   const [creating, setCreating] = useState(false)
+  const [timer, setTimer] = useState<'off' | `${TurnSeconds}`>('30')
   const [error, setError] = useState<unknown>(null)
 
   const open = async (): Promise<void> => {
     setCreating(true)
     setError(null)
     try {
-      const id = await createTable(club.id)
+      const id = await createTable(club.id, timer === 'off' ? null : (Number(timer) as TurnSeconds))
       router.push({ pathname: '/cards/table/[id]', params: { id } })
     } catch (e) {
       setError(e)
@@ -48,6 +49,17 @@ export function OnlineTables() {
           </Text>
         ) : null}
         <ErrorText error={error ?? tables.error} />
+        <Text variant="label" tone={color.inkMuted}>
+          {t('online.turnTime')}
+        </Text>
+        <Segmented
+          value={timer}
+          options={[
+            { value: 'off', label: t('online.noTimer') },
+            ...TURN_SECONDS.map((s) => ({ value: `${s}` as const, label: t('online.seconds', { n: s }) })),
+          ]}
+          onChange={setTimer}
+        />
         <Button label={t('online.new')} variant="secondary" block loading={creating} onPress={() => void open()} />
       </Stack>
     </Card>
@@ -81,6 +93,7 @@ function TableRowItem({ row, me, nameOf }: { row: CardTableRow; me: string; name
       </View>
       <Text variant="caption" tone={color.inkMuted}>
         {seated ? t('online.yourTable') : state}
+        {row.turnSeconds ? ` · ${t('online.seconds', { n: row.turnSeconds })}` : ''}
       </Text>
     </Pressable>
   )

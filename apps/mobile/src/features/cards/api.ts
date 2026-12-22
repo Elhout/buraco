@@ -18,12 +18,20 @@ export interface CardSeat {
   readonly userId: string
 }
 
+/** The table view players see, with the current turn's deadline when the table has a turn timer. */
+export type OnlineView = cards.TableView & { readonly deadline?: string | null }
+
+/** Turn times a table can be opened with. */
+export const TURN_SECONDS = [30, 45, 60] as const
+export type TurnSeconds = (typeof TURN_SECONDS)[number]
+
 export interface CardTableRow {
   readonly id: string
   readonly clubId: string
   readonly createdBy: string
   readonly status: TableStatus
-  readonly view: cards.TableView | null
+  readonly view: OnlineView | null
+  readonly turnSeconds: number | null
   readonly version: number
   readonly updatedAt: string
   readonly seats: readonly CardSeat[]
@@ -32,7 +40,7 @@ export interface CardTableRow {
 /** Tables untouched this long drop off the list (a game someone forgot to end). */
 export const STALE_TABLE_MS = 12 * 60 * 60_000
 
-const SELECT = 'id, club_id, created_by, status, view, version, updated_at, card_table_seats(seat, user_id)'
+const SELECT = 'id, club_id, created_by, status, view, turn_seconds, version, updated_at, card_table_seats(seat, user_id)'
 
 type Raw = {
   id: string
@@ -40,6 +48,7 @@ type Raw = {
   created_by: string
   status: string
   view: unknown
+  turn_seconds: number | null
   version: number
   updated_at: string
   card_table_seats: { seat: number; user_id: string }[]
@@ -50,7 +59,8 @@ const toRow = (r: Raw): CardTableRow => ({
   clubId: r.club_id,
   createdBy: r.created_by,
   status: r.status as TableStatus,
-  view: (r.view as cards.TableView | null) ?? null,
+  view: (r.view as OnlineView | null) ?? null,
+  turnSeconds: r.turn_seconds,
   version: r.version,
   updatedAt: r.updated_at,
   seats: [...r.card_table_seats].sort((a, b) => a.seat - b.seat).map((s) => ({ seat: s.seat as cards.Seat, userId: s.user_id })),
@@ -107,13 +117,14 @@ export function useCardTable(tableId: string) {
   return { table, hand, realtime }
 }
 
-export const createTable = (clubId: string): Promise<string> => rpc('create_card_table', { p_club_id: clubId })
+export const createTable = (clubId: string, turnSeconds: TurnSeconds | null): Promise<string> =>
+  rpc('create_card_table', turnSeconds ? { p_club_id: clubId, p_turn_seconds: turnSeconds } : { p_club_id: clubId })
 export const sitAt = (tableId: string, seat: cards.Seat): Promise<void> =>
   rpc('sit_card_table', { p_table_id: tableId, p_seat: seat }).then(() => undefined)
 export const leaveTable = (tableId: string): Promise<void> => rpc('leave_card_table', { p_table_id: tableId }).then(() => undefined)
 export const endTable = (tableId: string): Promise<void> => rpc('end_card_table', { p_table_id: tableId }).then(() => undefined)
 
-export type TableAction = { action: 'start' } | { action: 'next_hand' } | { action: 'move'; move: cards.Move }
+export type TableAction = { action: 'start' } | { action: 'next_hand' } | { action: 'timeout' } | { action: 'move'; move: cards.Move }
 
 const errorCode = async (context: unknown): Promise<string | null> => {
   if (!(context instanceof Response)) return null

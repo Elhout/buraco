@@ -33,7 +33,10 @@
     "inProgress": "A game is being played at this table",
     "score": "Score: A {{a}} – {{b}} B",
     "backToCards": "Back to Cards",
-    "reconnecting": "Reconnecting… the table may be out of date."
+    "reconnecting": "Reconnecting… the table may be out of date.",
+    "turnTime": "Time per turn",
+    "noTimer": "No timer",
+    "seconds": "{{n}} sec"
   },
   "rules": {
     "title": "Rules (Professional, Direct, Makart)",
@@ -58,7 +61,8 @@
     "addHere": "Add the selected cards here",
     "clean": "Clean buraco",
     "dirty": "Dirty buraco",
-    "dropHere": "Drag cards here, or select them and tap here"
+    "dropHere": "Drag cards here, or select them and tap here",
+    "youGot": "You got {{cards}}"
   },
   "status": {
     "draw": "Your turn: draw a card or take the pile",

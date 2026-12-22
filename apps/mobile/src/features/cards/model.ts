@@ -203,3 +203,14 @@ export function meldFit(
   }
   return size(0.6, 0.3)
 }
+
+/** Whole seconds left before a deadline (ISO time), never below zero. */
+export const secondsLeft = (deadline: string, now: number): number => Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000))
+
+/** Cards that arrived in your hand since you last looked (what you drew or took); none after a new deal. */
+export function arrivedCards(before: readonly number[], after: readonly number[]): number[] {
+  if (before.length === 0) return []
+  const had = new Set(before)
+  const added = after.filter((id) => !had.has(id))
+  return added.length >= 11 ? [] : added
+}

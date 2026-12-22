@@ -116,6 +116,7 @@ export type Database = {
           version: number
           created_at: string
           updated_at: string
+          turn_seconds: number | null
         }
         Insert: {
           id?: string
@@ -127,6 +128,7 @@ export type Database = {
           version?: number
           created_at?: string
           updated_at?: string
+          turn_seconds?: number | null
         }
         Update: {
           id?: string
@@ -138,6 +140,7 @@ export type Database = {
           version?: number
           created_at?: string
           updated_at?: string
+          turn_seconds?: number | null
         }
         Relationships: [
           {
@@ -1316,7 +1319,7 @@ export type Database = {
       confirm_result: { Args: { p_game_id: string; p_pin?: string }; Returns: Json }
       confirm_round: { Args: { p_round_id: string; p_pin?: string }; Returns: Json }
       continue_game: { Args: { p_game_id: string }; Returns: Json }
-      create_card_table: { Args: { p_club_id: string }; Returns: string }
+      create_card_table: { Args: { p_club_id: string; p_turn_seconds?: number }; Returns: string }
       create_club: { Args: { p_name: string }; Returns: string }
       create_game: { Args: { p_club_id: string; p_seats: Json; p_mode?: Database['public']['Enums']['game_mode'] }; Returns: string }
       create_ghost_game: { Args: { p_club_id: string; p_seats: Json }; Returns: string }

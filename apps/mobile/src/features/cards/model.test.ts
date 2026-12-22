@@ -1,7 +1,9 @@
 import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  arrivedCards,
   customOrder,
+  secondsLeft,
   displayOrder,
   fanLayout,
   fanSlot,
@@ -130,5 +132,26 @@ describe('meldFit', () => {
     const perRow = Math.floor((330 + 6) / (fit.w + 7 + 6))
     const rows = Math.ceil(8 / perRow)
     expect(rows * (fit.h + fit.reveal * 3 + 7) + (rows - 1) * 6).toBeLessThanOrEqual(180)
+  })
+})
+
+describe('turn timer and new cards', () => {
+  it('counts whole seconds down to zero', () => {
+    const d = '2026-12-22T20:00:30.000Z'
+    expect(secondsLeft(d, Date.parse('2026-12-22T20:00:00Z'))).toBe(30)
+    expect(secondsLeft(d, Date.parse('2026-12-22T20:00:29.5Z'))).toBe(1)
+    expect(secondsLeft(d, Date.parse('2026-12-22T20:01:00Z'))).toBe(0)
+  })
+  it('finds the card you just drew', () => {
+    expect(arrivedCards([1, 2, 3], [3, 9, 1, 2])).toEqual([9])
+  })
+  it('marks nothing for a fresh deal or the morto', () => {
+    expect(arrivedCards([], [1, 2, 3])).toEqual([])
+    expect(
+      arrivedCards(
+        [1],
+        Array.from({ length: 12 }, (_, i) => i + 1),
+      ),
+    ).toEqual([])
   })
 })

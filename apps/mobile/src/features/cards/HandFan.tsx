@@ -16,6 +16,8 @@ export const HAND_PAD_TOP = 14
 export interface HandFanProps {
   readonly cards: readonly number[]
   readonly selected: readonly number[]
+  /** Cards you just drew or took: marked so you can see what you got. */
+  readonly fresh?: readonly number[]
   readonly onTap: (id: number) => void
   readonly onDoubleTap: (id: number) => void
   /** A card was dragged and let go at a point on the screen. */
@@ -29,7 +31,7 @@ export interface HandFanProps {
  * Your hand, fanned at the bottom of the table. Tap to select, double-tap to discard, drag onto
  * the table to play (the drop target decides: discard pile, a combination, your side).
  */
-export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragStart, fanRef }: HandFanProps) {
+export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDrop, onDragStart, fanRef }: HandFanProps) {
   const [width, setWidth] = useState(0)
   const lastTap = useRef<{ id: number; at: number } | null>(null)
   const { step, rows } = fanLayout(cards.length, Math.max(width, CARD_W), CARD_W)
@@ -66,6 +68,7 @@ export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragSta
                   top={HAND_PAD_TOP + r * rowHeight + Math.abs(offset) * Math.abs(offset) * 0.35}
                   rotate={offset * spread}
                   selected={selected.includes(id)}
+                  fresh={fresh.includes(id)}
                   onTap={tap}
                   onDrop={onDrop}
                   onDragStart={onDragStart}
@@ -84,6 +87,7 @@ function HandCard({
   top,
   rotate,
   selected,
+  fresh,
   onTap,
   onDrop,
   onDragStart,
@@ -93,6 +97,7 @@ function HandCard({
   top: number
   rotate: number
   selected: boolean
+  fresh: boolean
   onTap: (id: number) => void
   onDrop: (id: number, x: number, y: number) => void
   onDragStart: () => void
@@ -131,13 +136,18 @@ function HandCard({
           styles.slot,
           {
             left,
-            top: top - (selected ? 14 : 0),
+            top: top - (selected ? 14 : fresh ? 10 : 0),
             zIndex: dragging ? 100 : undefined,
             transform: [{ rotate: `${dragging ? 0 : rotate}deg` }],
           },
           lifted,
         ]}>
         <PlayingCard id={id} selected={selected} />
+        {fresh && !selected ? (
+          <View style={styles.fresh}>
+            <View style={styles.freshDot} />
+          </View>
+        ) : null}
       </Animated.View>
     </GestureDetector>
   )
@@ -146,4 +156,27 @@ function HandCard({
 const styles = StyleSheet.create({
   fan: { width: '100%' },
   slot: { position: 'absolute' },
+  // A just-drawn card: a bright frame and a dot, so you can see which card you got.
+  fresh: {
+    position: 'absolute',
+    top: -3,
+    bottom: -3,
+    start: -3,
+    end: -3,
+    borderRadius: 7,
+    borderWidth: 3,
+    borderColor: '#4FD18B',
+    alignItems: 'center',
+    pointerEvents: 'none',
+  },
+  freshDot: {
+    position: 'absolute',
+    top: -9,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#4FD18B',
+    borderWidth: 2,
+    borderColor: '#123A29',
+  },
 })

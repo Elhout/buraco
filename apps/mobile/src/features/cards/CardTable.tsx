@@ -9,6 +9,7 @@ import { formatNumber } from '@/lib/format'
 import { font } from '@/theme/tokens'
 import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
+import { TurnTimer } from './TurnTimer'
 import {
   type MoveOutcome,
   type Seat,
@@ -23,6 +24,9 @@ import {
   customOrder,
   fanSlot,
   moveCards,
+  arrivedCards,
+  SUIT_SYMBOL,
+  rankLabel,
 } from './model'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
@@ -43,6 +47,10 @@ export interface CardTableProps {
   readonly onEnd?: () => void
   /** A notice above the table (connection, someone left). */
   readonly notice?: ReactNode
+  /** When the current turn's time runs out (tables with a turn timer). */
+  readonly deadline?: string | null
+  /** Time ran out: have the computer play that turn. */
+  readonly onTimeout?: () => void
 }
 
 type Rect = { x: number; y: number; w: number; h: number }
@@ -65,6 +73,8 @@ export function CardTable({
   onBack,
   onEnd,
   notice,
+  deadline,
+  onTimeout,
 }: CardTableProps) {
   const { t } = useTranslation('cards')
   const [selected, setSelected] = useState<number[]>([])
@@ -82,6 +92,15 @@ export function CardTable({
   const myTurn = !over && view.turn === mySeat
   const myDraw = myTurn && view.phase === 'draw'
   const myPlay = myTurn && view.phase === 'play'
+  // The cards you just drew or took stay marked for the rest of your turn.
+  const [seen, setSeen] = useState(() => ({ key: myHand.join(','), hand: myHand, fresh: [] as number[] }))
+  const handKey = myHand.join(',')
+  if (seen.key !== handKey) {
+    const arrived = arrivedCards(seen.hand, myHand)
+    const held = new Set(myHand)
+    setSeen({ key: handKey, hand: myHand, fresh: arrived.length > 0 ? arrived : seen.fresh.filter((id) => held.has(id)) })
+  }
+  const fresh = myTurn ? seen.fresh : []
 
   const act = async (move: cards.Move): Promise<void> => {
     if (busy) return
@@ -183,7 +202,12 @@ export function CardTable({
           ? t('status.confirm')
           : t('status.play')
   const last = view.lastMove
-  const lastText = last && !over ? lastMoveText(t, last, seatName(last.seat)) : null
+  const lastText =
+    fresh.length > 0
+      ? t('table.youGot', { cards: fresh.map((id) => cardLabel(id)).join('  ') })
+      : last && !over
+        ? lastMoveText(t, last, seatName(last.seat))
+        : null
   const pile = view.discard.slice(-3)
   const sideLabel = (key: 'table.us' | 'table.them', team: cards.CardTeam): string =>
     view.mortoTaken[team] ? `${t(key, { team })} · ${t('mortoTakenTag')}` : t(key, { team })
@@ -217,7 +241,11 @@ export function CardTable({
               {t('table.them', { team: theirTeam })} {formatNumber(view.totals[theirTeam])}
             </Text>
           </View>
-          <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
+          {deadline && !over ? (
+            <TurnTimer deadline={deadline} onTimeout={onTimeout} />
+          ) : (
+            <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
+          )}
           {onEnd ? (
             <Pressable
               onPress={onEnd}
@@ -316,6 +344,7 @@ export function CardTable({
         <HandFan
           cards={shownHand}
           selected={selected}
+          fresh={fresh}
           onTap={toggle}
           onDoubleTap={discard}
           onDrop={drop}
@@ -544,3 +573,8 @@ const styles = StyleSheet.create({
   buttonOff: { opacity: 0.4 },
   buttonText: { color: ON_FELT, fontFamily: font.semibold, fontSize: 14 },
 })
+
+const cardLabel = (id: number): string => {
+  const c = cards.cardOf(id)
+  return `${rankLabel(c.rank)}${SUIT_SYMBOL[c.suit]}`
+}
