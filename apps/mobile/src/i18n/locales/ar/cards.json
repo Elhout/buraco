@@ -80,8 +80,6 @@
   "yourHand_few": "يدك · {{n}} أوراق",
   "yourHand_many": "يدك · {{n}} ورقة",
   "yourHand_other": "يدك · {{n}} ورقة",
-  "sortByRank": "رتّب حسب القيمة",
-  "sortBySuit": "رتّب حسب النوع",
   "actions": {
     "draw": "اسحب",
     "take": "خذ الكومة ({{n}})",
@@ -156,5 +154,10 @@
     "play_other": "{{name}} نزّل {{n}} ورقة",
     "discard": "{{name}} رمى {{card}}"
   },
-  "mortoTakenTag": "أخذوا المورتو"
+  "mortoTakenTag": "أخذوا المورتو",
+  "sort": {
+    "suit": "النوع",
+    "rank": "القيمة",
+    "custom": "ترتيبي"
+  }
 }

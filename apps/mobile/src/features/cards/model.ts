@@ -117,3 +117,89 @@ export function displayOrder(ids: readonly number[], kind: cards.MeldKind): numb
   }
   return shape.low! < position.get(sorted[0]!)! ? [shape.wild, ...sorted] : [...sorted, shape.wild]
 }
+
+/** How you see your hand: grouped by suit, by value, or in the order you dragged the cards into. */
+export type HandSort = 'suit' | 'rank' | 'custom'
+
+/** Your hand in your own order: cards you have arranged first, new cards (just drawn or taken) at the end. */
+export function customOrder(order: readonly number[], hand: readonly number[]): number[] {
+  const held = new Set(hand)
+  const kept = order.filter((id) => held.has(id))
+  const known = new Set(kept)
+  return [...kept, ...hand.filter((id) => !known.has(id))]
+}
+
+/** Moves cards to the place of the card at `to` (an index in `order`), keeping their own order. */
+export function moveCards(order: readonly number[], ids: readonly number[], to: number): number[] {
+  const moving = new Set(ids)
+  const target = order[Math.max(0, Math.min(to, order.length - 1))]
+  const picked = order.filter((id) => moving.has(id))
+  const rest = order.filter((id) => !moving.has(id))
+  if (target === undefined || picked.length === 0 || moving.has(target)) return [...order]
+  // Moving right lands after the target card, moving left lands before it.
+  const at = rest.indexOf(target) + (order.indexOf(picked[0]!) < to ? 1 : 0)
+  return [...rest.slice(0, at), ...picked, ...rest.slice(at)]
+}
+
+/** Which card of a fanned hand (index in the hand) sits under a point (relative to the fan). */
+export function fanSlot(count: number, width: number, cardWidth: number, rowHeight: number, padTop: number, x: number, y: number): number {
+  if (count === 0) return 0
+  const { step, rows } = fanLayout(count, width, cardWidth)
+  const r = Math.max(0, Math.min(rows.length - 1, Math.floor((y - padTop) / rowHeight)))
+  const row = rows[r]!
+  const left = (width - (cardWidth + step * (row.length - 1))) / 2
+  const i = step === 0 ? 0 : Math.round((x - left - cardWidth / 2) / step)
+  return row[Math.max(0, Math.min(row.length - 1, i))]!
+}
+
+/** A team's combinations as the fitting sees them: how many cards each, and whether it shows a buraco tag. */
+export interface MeldBox {
+  readonly n: number
+  readonly tag: boolean
+}
+
+/**
+ * The biggest card size (and overlap) at which every combination fits the space without scrolling:
+ * combinations wrap into rows; a smaller card first, then a tighter overlap, until it fits.
+ */
+export function meldFit(
+  boxes: readonly MeldBox[],
+  width: number,
+  height: number,
+  base: { readonly w: number; readonly h: number; readonly reveal: number },
+): { w: number; h: number; reveal: number } {
+  const GAP = 6
+  const FRAME = 7 // padding and border around each combination
+  const TAG = 12
+  const fits = (w: number, h: number, reveal: number): boolean => {
+    let x = 0
+    let rowH = 0
+    let total = 0
+    for (const b of boxes) {
+      const bw = w + FRAME
+      const bh = h + reveal * (b.n - 1) + FRAME + (b.tag ? TAG : 0)
+      if (x > 0 && x + bw > width) {
+        total += rowH + GAP
+        x = 0
+        rowH = 0
+      }
+      x += bw + GAP
+      rowH = Math.max(rowH, bh)
+    }
+    return total + rowH <= height
+  }
+  const size = (s: number, r: number) => ({
+    w: Math.round(base.w * s),
+    h: Math.round(base.h * s),
+    reveal: Math.max(6, Math.round(base.reveal * r)),
+  })
+  for (let s = 1; s >= 0.6; s -= 0.05) {
+    const c = size(s, s)
+    if (fits(c.w, c.h, c.reveal)) return c
+  }
+  for (let r = 0.55; r >= 0.3; r -= 0.05) {
+    const c = size(0.6, r)
+    if (fits(c.w, c.h, c.reveal)) return c
+  }
+  return size(0.6, 0.3)
+}

@@ -5,9 +5,13 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { SUIT_SYMBOL, fanLayout, rankLabel } from './model'
 import { CARD_SIZE, PlayingCard } from './PlayingCard'
 import { cards as engine } from '@buraco/shared'
+import type { ZoneView } from './TableMelds'
 
 const { w: CARD_W, h: CARD_H } = CARD_SIZE.hand
 const DOUBLE_TAP_MS = 350
+/** Fan geometry, shared with the drop code that finds where a dragged card lands in your hand. */
+export const HAND_ROW_H = CARD_H + 10
+export const HAND_PAD_TOP = 14
 
 export interface HandFanProps {
   readonly cards: readonly number[]
@@ -17,13 +21,15 @@ export interface HandFanProps {
   /** A card was dragged and let go at a point on the screen. */
   readonly onDrop: (id: number, x: number, y: number) => void
   readonly onDragStart: () => void
+  /** Registers the fan as a drop target (dragging within your hand rearranges it). */
+  readonly fanRef?: (view: ZoneView | null) => void
 }
 
 /**
  * Your hand, fanned at the bottom of the table. Tap to select, double-tap to discard, drag onto
  * the table to play (the drop target decides: discard pile, a combination, your side).
  */
-export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragStart }: HandFanProps) {
+export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragStart, fanRef }: HandFanProps) {
   const [width, setWidth] = useState(0)
   const lastTap = useRef<{ id: number; at: number } | null>(null)
   const { step, rows } = fanLayout(cards.length, Math.max(width, CARD_W), CARD_W)
@@ -37,10 +43,12 @@ export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragSta
       onTap(id)
     }
   }
-  const rowHeight = CARD_H + 10
+  const rowHeight = HAND_ROW_H
   return (
     <View
-      style={[styles.fan, { height: rows.length * rowHeight + 14 }]}
+      ref={(v) => fanRef?.(v)}
+      collapsable={false}
+      style={[styles.fan, { height: rows.length * rowHeight + HAND_PAD_TOP }]}
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0
         ? rows.map((row, r) =>
@@ -55,7 +63,7 @@ export function HandFan({ cards, selected, onTap, onDoubleTap, onDrop, onDragSta
                   key={id}
                   id={id}
                   left={left}
-                  top={14 + r * rowHeight + Math.abs(offset) * Math.abs(offset) * 0.35}
+                  top={HAND_PAD_TOP + r * rowHeight + Math.abs(offset) * Math.abs(offset) * 0.35}
                   rotate={offset * spread}
                   selected={selected.includes(id)}
                   onTap={tap}

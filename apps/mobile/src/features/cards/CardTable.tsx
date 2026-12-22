@@ -7,7 +7,7 @@ import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
 import { font } from '@/theme/tokens'
-import { HandFan } from './HandFan'
+import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
 import {
   type MoveOutcome,
@@ -19,6 +19,10 @@ import {
   stage,
   stagedCards,
   stagedPlayValid,
+  type HandSort,
+  customOrder,
+  fanSlot,
+  moveCards,
 } from './model'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
@@ -65,7 +69,8 @@ export function CardTable({
   const { t } = useTranslation('cards')
   const [selected, setSelected] = useState<number[]>([])
   const [staged, setStaged] = useState<Staged>([])
-  const [sortBy, setSortBy] = useState<'suit' | 'rank'>('suit')
+  const [sortBy, setSortBy] = useState<HandSort>('suit')
+  const [myOrder, setMyOrder] = useState<number[]>([])
   const [error, setError] = useState<Exclude<MoveOutcome, null> | null>(null)
   const [busy, setBusy] = useState(false)
   const [dismissed, setDismissed] = useState<number | null>(null)
@@ -101,10 +106,15 @@ export function CardTable({
   const inHand = new Set(myHand)
   const plan = staged.filter((p) => p.cards.every((id) => inHand.has(id)))
   const planned = stagedCards(plan)
-  const shownHand = sortHand(
-    myHand.filter((id) => !planned.has(id)),
-    sortBy,
-  )
+  const loose = myHand.filter((id) => !planned.has(id))
+  const shownHand = sortBy === 'custom' ? customOrder(myOrder, loose) : sortHand(loose, sortBy)
+  // Dragging a card within your hand puts it where you let go (and switches to your own order).
+  const rearrange = (ids: readonly number[], x: number, y: number, r: { x: number; y: number; w: number }): void => {
+    const to = fanSlot(shownHand.length, r.w, CARD_SIZE.hand.w, HAND_ROW_H, HAND_PAD_TOP, x - r.x, y - r.y)
+    setMyOrder(moveCards(shownHand, ids, to))
+    setSortBy('custom')
+    void Haptics.selectionAsync()
+  }
   const plan_ = (target: StageTarget, ids: readonly number[]): void => {
     if (!myPlay) {
       setError(myTurn ? 'draw_first' : 'not_your_turn')
@@ -150,6 +160,11 @@ export function CardTable({
     }
     if (!hit) return
     const group = selected.includes(id) ? selected : [id]
+    if (hit === 'hand') {
+      const r = targets.rects.get('hand')
+      if (r) rearrange(group, x, y, r)
+      return
+    }
     if (hit === 'discard') {
       if (group.length > 1) setError('one_card')
       else discard(id)
@@ -281,11 +296,32 @@ export function CardTable({
         </View>
         <View style={styles.handHead}>
           <Text style={styles.handLabel}>{t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setSortBy(sortBy === 'suit' ? 'rank' : 'suit')} hitSlop={8}>
-            <Text style={styles.sort}>{t(sortBy === 'suit' ? 'sortByRank' : 'sortBySuit')}</Text>
-          </Pressable>
+          <View style={styles.sorts}>
+            {(['suit', 'rank', 'custom'] as const).map((k) => (
+              <Pressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityState={{ selected: sortBy === k }}
+                onPress={() => {
+                  if (k === 'custom' && sortBy !== 'custom') setMyOrder(shownHand)
+                  setSortBy(k)
+                }}
+                hitSlop={6}
+                style={[styles.sortChip, sortBy === k && styles.sortChipOn]}>
+                <Text style={[styles.sort, sortBy === k && styles.sortOn]}>{t(`sort.${k}`)}</Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
-        <HandFan cards={shownHand} selected={selected} onTap={toggle} onDoubleTap={discard} onDrop={drop} onDragStart={measure} />
+        <HandFan
+          cards={shownHand}
+          selected={selected}
+          onTap={toggle}
+          onDoubleTap={discard}
+          onDrop={drop}
+          onDragStart={measure}
+          fanRef={zoneRef('hand')}
+        />
         <View style={styles.actions}>
           {myDraw ? (
             <>
@@ -486,7 +522,11 @@ const styles = StyleSheet.create({
   last: { color: 'rgba(244,239,226,0.55)', fontFamily: font.regular, fontSize: 11 },
   error: { backgroundColor: 'rgba(192,38,45,0.9)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   errorText: { color: '#FFFFFF', fontFamily: font.medium, fontSize: 12, textAlign: 'center' },
-  handHead: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6 },
+  handHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 6 },
+  sorts: { flexDirection: 'row', gap: 4 },
+  sortChip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(242,201,76,0.5)' },
+  sortChipOn: { backgroundColor: '#F2C94C', borderColor: '#F2C94C' },
+  sortOn: { color: '#123A29' },
   handLabel: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11 },
   sort: { color: '#F2C94C', fontFamily: font.medium, fontSize: 11 },
   actions: {

@@ -1,6 +1,18 @@
 import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
-import { displayOrder, fanLayout, outcomeOf, relativeSeat, sortHand, stage, stagedPlayValid } from './model'
+import {
+  customOrder,
+  displayOrder,
+  fanLayout,
+  fanSlot,
+  meldFit,
+  moveCards,
+  outcomeOf,
+  relativeSeat,
+  sortHand,
+  stage,
+  stagedPlayValid,
+} from './model'
 
 const c = (rank: number, suit: cards.Suit, deck: 0 | 1 = 0) => cards.cardId(rank, suit, deck)
 
@@ -79,5 +91,44 @@ describe('fanLayout', () => {
     const big = fanLayout(30, 358, 50)
     expect(big.rows.map((r) => r.length)).toEqual([15, 15])
     expect(big.step).toBeGreaterThanOrEqual(17)
+  })
+})
+
+describe('hand order', () => {
+  it('keeps your order and adds new cards at the end', () => {
+    expect(customOrder([5, 3, 9], [9, 3, 7])).toEqual([3, 9, 7])
+  })
+  it('moves a card right, after the target', () => {
+    expect(moveCards([1, 2, 3, 4], [1], 2)).toEqual([2, 3, 1, 4])
+  })
+  it('moves a card left, before the target', () => {
+    expect(moveCards([1, 2, 3, 4], [4], 1)).toEqual([1, 4, 2, 3])
+  })
+  it('moves several cards together', () => {
+    expect(moveCards([1, 2, 3, 4, 5], [1, 2], 4)).toEqual([3, 4, 5, 1, 2])
+  })
+  it('does nothing when dropped on itself', () => {
+    expect(moveCards([1, 2, 3], [2], 1)).toEqual([1, 2, 3])
+  })
+  it('finds the card under a point of the fan', () => {
+    // 4 cards of width 50 in a 300-wide fan: step 33, starting at 50.5
+    expect(fanSlot(4, 300, 50, 80, 10, 60, 40)).toBe(0)
+    expect(fanSlot(4, 300, 50, 80, 10, 175, 40)).toBe(2)
+    expect(fanSlot(4, 300, 50, 80, 10, 999, 40)).toBe(3)
+  })
+})
+
+describe('meldFit', () => {
+  const base = { w: 42, h: 59, reveal: 17 }
+  it('keeps full size when there is room', () => {
+    expect(meldFit([{ n: 3, tag: false }], 340, 200, base)).toEqual(base)
+  })
+  it('shrinks so eight combinations fit without scrolling', () => {
+    const boxes = Array.from({ length: 8 }, () => ({ n: 4, tag: false }))
+    const fit = meldFit(boxes, 330, 180, base)
+    expect(fit.w).toBeLessThan(42)
+    const perRow = Math.floor((330 + 6) / (fit.w + 7 + 6))
+    const rows = Math.ceil(8 / perRow)
+    expect(rows * (fit.h + fit.reveal * 3 + 7) + (rows - 1) * 6).toBeLessThanOrEqual(180)
   })
 })

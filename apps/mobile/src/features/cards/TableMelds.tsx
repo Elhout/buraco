@@ -1,8 +1,9 @@
 import { cards } from '@buraco/shared'
 import { useTranslation } from 'react-i18next'
+import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { font } from '@/theme/tokens'
-import { type CardTeam, type Staged, type StageTarget, displayOrder, stagedPlayValid } from './model'
+import { type CardTeam, type Staged, type StageTarget, displayOrder, meldFit, stagedPlayValid } from './model'
 import { CARD_SIZE, PlayingCard } from './PlayingCard'
 
 /** A drop target's native view (it can measure itself on screen). */
@@ -11,8 +12,8 @@ export type ZoneView = { measureInWindow: (cb: (x: number, y: number, w: number,
 export type ZoneRef = (key: string) => (view: ZoneView | null) => void
 
 /** How much of each stacked card shows: its corner index. */
-const REVEAL = 17
-const { w: MELD_W, h: MELD_H } = CARD_SIZE.meld
+const BASE = { ...CARD_SIZE.meld, reveal: 17 }
+type Fit = { w: number; h: number; reveal: number }
 export const ON_FELT = '#F4EFE2'
 export const ON_FELT_MUTED = 'rgba(244,239,226,0.68)'
 
@@ -43,10 +44,21 @@ export function TableMelds({
   const melds = all.filter((m) => m.team === team)
   const plan = staged ?? []
   const empty = melds.length === 0 && !plan.some((p) => p.meld === 'new')
+  // Shrink cards (then the overlap) so every combination shows without scrolling.
+  const [area, setArea] = useState({ w: 0, h: 0 })
+  const boxes = [
+    ...melds.map((m) => ({ n: m.cards.length + (plan.find((p) => p.meld === m.id)?.cards.length ?? 0), tag: cards.isBuraco(m) })),
+    ...plan.filter((p) => p.meld === 'new').map((p) => ({ n: p.cards.length, tag: false })),
+  ]
+  const fit: Fit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE) : BASE
   return (
     <Pressable ref={zoneRef?.('side')} style={styles.side} collapsable={false} disabled={!onNew} onPress={onNew}>
       <Text style={styles.label}>{label}</Text>
-      <ScrollView contentContainerStyle={styles.wrap} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.wrap}
+        showsVerticalScrollIndicator={false}
+        onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {empty ? <Text style={styles.empty}>{t(zoneRef ? 'table.dropHere' : 'table.noMelds')}</Text> : null}
         {melds.map((m) => {
           const adding = plan.find((p) => p.meld === m.id)
@@ -65,7 +77,7 @@ export function TableMelds({
                 adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
                 buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
               ]}>
-              <MeldCards ids={displayOrder(shown, m.kind).reverse()} />
+              <MeldCards ids={displayOrder(shown, m.kind).reverse()} fit={fit} />
               {buraco ? <Text style={styles.tag}>{t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}</Text> : null}
             </Pressable>
           )
@@ -79,7 +91,7 @@ export function TableMelds({
               disabled={!onAddTo}
               onPress={() => onAddTo?.({ planned: i })}
               style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
-              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').reverse()} />
+              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set').reverse()} fit={fit} />
             </Pressable>
           ) : null,
         )}
@@ -88,12 +100,12 @@ export function TableMelds({
   )
 }
 
-function MeldCards({ ids }: { ids: readonly number[] }) {
+function MeldCards({ ids, fit }: { ids: readonly number[]; fit: Fit }) {
   return (
-    <View style={{ width: MELD_W, height: MELD_H + REVEAL * (ids.length - 1) }}>
+    <View style={{ width: fit.w, height: fit.h + fit.reveal * (ids.length - 1) }}>
       {ids.map((id, i) => (
-        <View key={id} style={[styles.card, { top: i * REVEAL, zIndex: i }]}>
-          <PlayingCard id={id} size="meld" />
+        <View key={id} style={[styles.card, { top: i * fit.reveal, zIndex: i }]}>
+          <PlayingCard id={id} dims={fit} />
         </View>
       ))}
     </View>
@@ -103,6 +115,7 @@ function MeldCards({ ids }: { ids: readonly number[] }) {
 const styles = StyleSheet.create({
   side: { flex: 1, paddingHorizontal: 8, paddingVertical: 4, minHeight: 70 },
   label: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11, marginBottom: 2 },
+  scroll: { flex: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start', paddingBottom: 4 },
   empty: { color: 'rgba(244,239,226,0.4)', fontFamily: font.regular, fontSize: 12, paddingVertical: 14 },
   meld: { padding: 2, borderRadius: 6, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center' },

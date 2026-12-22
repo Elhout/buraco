@@ -68,8 +68,6 @@
   },
   "yourHand_one": "Your hand · {{n}} card",
   "yourHand_other": "Your hand · {{n}} cards",
-  "sortByRank": "Sort by value",
-  "sortBySuit": "Sort by suit",
   "actions": {
     "draw": "Draw",
     "take": "Take the pile ({{n}})",
@@ -132,5 +130,10 @@
     "play_other": "{{name}} laid down {{n}} cards",
     "discard": "{{name}} discarded {{card}}"
   },
-  "mortoTakenTag": "morto taken"
+  "mortoTakenTag": "morto taken",
+  "sort": {
+    "suit": "Suit",
+    "rank": "Value",
+    "custom": "Mine"
+  }
 }

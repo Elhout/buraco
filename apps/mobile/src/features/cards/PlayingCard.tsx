@@ -25,15 +25,17 @@ interface PlayingCardProps {
   readonly size?: CardSize
   readonly selected?: boolean
   readonly onPress?: () => void
+  /** Exact size, when the table shrinks cards to fit (overrides size). */
+  readonly dims?: { readonly w: number; readonly h: number }
 }
 
 /** A card face up; tappable when onPress is given. */
-export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', selected, onPress }: PlayingCardProps) {
-  const { w, h } = CARD_SIZE[size]
+export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', selected, onPress, dims }: PlayingCardProps) {
+  const { w, h } = dims ?? CARD_SIZE[size]
   const c = cards.cardOf(id)
   const card = (
     <View style={[styles.card, { width: w, height: h, borderRadius: w * 0.07 }]}>
-      <Image source={CARD_FACES[`${c.suit}${c.rank}`]} style={styles.fill} contentFit="fill" cachePolicy="memory" />
+      <Image source={CARD_FACES[`${c.suit}${c.rank}`]} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
       {selected ? <View style={[styles.selected, { borderRadius: w * 0.07 }]} /> : null}
     </View>
   )
@@ -53,7 +55,7 @@ export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', select
 export function CardBack({ w, h, count }: { w: number; h: number; count?: number }) {
   return (
     <View style={[styles.card, { width: w, height: h, borderRadius: w * 0.07 }]}>
-      <Image source={CARD_BACKS.red} style={styles.fill} contentFit="fill" cachePolicy="memory" />
+      <Image source={CARD_BACKS.red} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
       {count !== undefined ? (
         <View style={styles.countWrap}>
           <View style={styles.countBadge}>
@@ -75,7 +77,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 3,
   },
-  fill: { width: '100%', height: '100%' },
+  // No pointer events: on the web the browser would otherwise drag the picture instead of the card.
+  fill: { width: '100%', height: '100%', pointerEvents: 'none' },
   selected: {
     position: 'absolute',
     top: 0,
