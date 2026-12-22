@@ -58,12 +58,12 @@
     "addHere": "Add the selected cards here",
     "clean": "Clean buraco",
     "dirty": "Dirty buraco",
-    "dropHere": "Drag cards here to lay them down"
+    "dropHere": "Drag cards here, or select them and tap here"
   },
   "status": {
     "draw": "Your turn: draw a card or take the pile",
     "play": "Select cards to lay down, or one card to discard",
-    "confirm": "Lay down your plan, or keep adding",
+    "confirm": "Add more cards to finish this combination",
     "othersTurn": "{{name}} is playing…"
   },
   "yourHand_one": "Your hand · {{n}} card",
@@ -73,9 +73,7 @@
   "actions": {
     "draw": "Draw",
     "take": "Take the pile ({{n}})",
-    "meld": "New combination",
-    "layDown": "Lay down",
-    "clear": "Undo plan",
+    "clear": "Take back",
     "discard": "Discard"
   },
   "handNo": "Hand {{n}}",
@@ -84,10 +82,6 @@
   "cardsLeft_other": "{{n}} cards",
   "stock": "Stock",
   "discard": "Pile · {{n}}",
-  "mortos": "Mortos",
-  "mortoStatus": "Us: {{us}} · Them: {{them}}",
-  "taken": "taken",
-  "notTaken": "not yet",
   "errors": {
     "hand_over": "The hand is over.",
     "not_your_turn": "Wait for your turn.",
@@ -137,5 +131,6 @@
     "play_one": "{{name}} laid down {{n}} card",
     "play_other": "{{name}} laid down {{n}} cards",
     "discard": "{{name}} discarded {{card}}"
-  }
+  },
+  "mortoTakenTag": "morto taken"
 }

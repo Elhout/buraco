@@ -9,7 +9,17 @@ import { formatNumber } from '@/lib/format'
 import { font } from '@/theme/tokens'
 import { HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
-import { type MoveOutcome, type Seat, type Staged, type StageTarget, relativeSeat, sortHand, stage, stagedCards } from './model'
+import {
+  type MoveOutcome,
+  type Seat,
+  type Staged,
+  type StageTarget,
+  relativeSeat,
+  sortHand,
+  stage,
+  stagedCards,
+  stagedPlayValid,
+} from './model'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
 
@@ -35,7 +45,7 @@ type Rect = { x: number; y: number; w: number; h: number }
 
 /**
  * The card table seen from your seat: your partner opposite, opponents left and right, the stock,
- * discard pile and mortos in the middle, each team's combinations on its side, and your hand
+ * discard pile in the middle, each team's combinations on its side, and your hand
  * fanned at the bottom. Tap a card to select, double-tap to discard, or drag it onto the table.
  * Used by practice mode (local game) and online tables (moves checked by the server).
  */
@@ -100,10 +110,13 @@ export function CardTable({
       setError(myTurn ? 'draw_first' : 'not_your_turn')
       return
     }
-    setStaged(stage(plan, target, ids))
+    const next = stage(plan, target, ids)
     setSelected([])
     setError(null)
-    void Haptics.selectionAsync()
+    setStaged(next)
+    // As soon as everything planned makes valid combinations, lay it down: no extra button.
+    if (next.length > 0 && next.every((p) => stagedPlayValid(view.melds, p))) void act({ type: 'play', plays: next })
+    else void Haptics.selectionAsync()
   }
   const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const discard = (id: number): void => {
@@ -157,6 +170,8 @@ export function CardTable({
   const last = view.lastMove
   const lastText = last && !over ? lastMoveText(t, last, seatName(last.seat)) : null
   const pile = view.discard.slice(-3)
+  const sideLabel = (key: 'table.us' | 'table.them', team: cards.CardTeam): string =>
+    view.mortoTaken[team] ? `${t(key, { team })} · ${t('mortoTakenTag')}` : t(key, { team })
 
   const seat = (offset: 1 | 2 | 3) => {
     const s = relativeSeat(mySeat, offset)
@@ -202,7 +217,7 @@ export function CardTable({
         {notice}
         <View style={styles.table}>
           <View style={styles.partnerRow}>{seat(2)}</View>
-          <TableMelds melds={view.melds} team={theirTeam} label={t('table.them', { team: theirTeam })} />
+          <TableMelds melds={view.melds} team={theirTeam} label={sideLabel('table.them', theirTeam)} />
           <View style={styles.middle}>
             {seat(1)}
             <View style={styles.piles}>
@@ -235,25 +250,14 @@ export function CardTable({
                 </View>
                 <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
               </Pressable>
-              <View style={styles.pile}>
-                <View style={styles.mortos}>
-                  {view.mortos.map((here, i) => (here ? <CardBack key={i} w={22} h={32} /> : <View key={i} style={styles.mortoGone} />))}
-                </View>
-                <Text style={styles.pileLabel}>{t('mortos')}</Text>
-                <Text style={styles.mortoState}>
-                  {t('mortoStatus', {
-                    us: t(view.mortoTaken[myTeam] ? 'taken' : 'notTaken'),
-                    them: t(view.mortoTaken[theirTeam] ? 'taken' : 'notTaken'),
-                  })}
-                </Text>
-              </View>
             </View>
             {seat(3)}
           </View>
           <TableMelds
             melds={view.melds}
             team={myTeam}
-            label={t('table.us', { team: myTeam })}
+            label={sideLabel('table.us', myTeam)}
+            onNew={myPlay && selected.length > 0 ? () => plan_('new', selected) : undefined}
             staged={plan}
             zoneRef={zoneRef}
             onAddTo={myPlay && selected.length > 0 ? (target) => plan_(target, selected) : undefined}
@@ -295,17 +299,8 @@ export function CardTable({
           ) : null}
           {myPlay ? (
             <>
-              {selected.length >= 3 ? <TableButton label={t('actions.meld')} onPress={() => plan_('new', selected)} /> : null}
               {plan.length > 0 ? (
-                <>
-                  <TableButton
-                    label={t('actions.layDown')}
-                    tone="gold"
-                    disabled={busy}
-                    onPress={() => void act({ type: 'play', plays: plan })}
-                  />
-                  <TableButton label={t('actions.clear')} onPress={() => setStaged([])} />
-                </>
+                <TableButton label={t('actions.clear')} onPress={() => setStaged([])} />
               ) : (
                 <TableButton
                   label={t('actions.discard')}
@@ -469,9 +464,6 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: 'rgba(244,239,226,0.4)',
   },
-  mortos: { flexDirection: 'row', gap: 4, height: CARD_SIZE.pile.h, alignItems: 'center' },
-  mortoGone: { width: 22, height: 32, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(244,239,226,0.3)' },
-  mortoState: { color: 'rgba(244,239,226,0.5)', fontFamily: font.regular, fontSize: 9, maxWidth: 62, textAlign: 'center' },
   seat: { alignItems: 'center', gap: 2, padding: 4, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent', flexDirection: 'row' },
   seatSide: { flexDirection: 'column', width: 64 },
   seatActive: { borderColor: '#F2C94C', backgroundColor: 'rgba(242,201,76,0.15)' },

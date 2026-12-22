@@ -27,6 +27,7 @@ export function TableMelds({
   label,
   staged,
   onAddTo,
+  onNew,
   zoneRef,
 }: {
   melds: readonly cards.TableMeld[]
@@ -34,6 +35,8 @@ export function TableMelds({
   label: string
   staged?: Staged
   onAddTo?: (target: StageTarget) => void
+  /** Tap your side (not a combination) to lay the selected cards down as a new combination. */
+  onNew?: () => void
   zoneRef?: ZoneRef
 }) {
   const { t } = useTranslation('cards')
@@ -41,7 +44,7 @@ export function TableMelds({
   const plan = staged ?? []
   const empty = melds.length === 0 && !plan.some((p) => p.meld === 'new')
   return (
-    <View ref={zoneRef?.('side')} style={styles.side} collapsable={false}>
+    <Pressable ref={zoneRef?.('side')} style={styles.side} collapsable={false} disabled={!onNew} onPress={onNew}>
       <Text style={styles.label}>{label}</Text>
       <ScrollView contentContainerStyle={styles.wrap} showsVerticalScrollIndicator={false}>
         {empty ? <Text style={styles.empty}>{t(zoneRef ? 'table.dropHere' : 'table.noMelds')}</Text> : null}
@@ -81,7 +84,7 @@ export function TableMelds({
           ) : null,
         )}
       </ScrollView>
-    </View>
+    </Pressable>
   )
 }
 
