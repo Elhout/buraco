@@ -19,6 +19,7 @@ export const gameRow = (over: Partial<GameRow> = {}): GameRow => ({
   finished_at: null,
   tournament_match_id: null,
   continued_at: null,
+  card_table_id: null,
   created_at: ts,
   invite_expires_at: null,
   invite_warned_at: null,

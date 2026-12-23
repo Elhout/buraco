@@ -13,27 +13,34 @@ import { useOnlineMembers } from '@/features/lobby/presence'
 import { KpiCards } from '@/features/players/KpiCards'
 import { clubKpis } from '@/features/players/kpis'
 import { RANKED_MIN_GAMES, type RosterRow, buildRoster, matchesName } from '@/features/players/roster'
-import { useClubH2H, useClubPlayerStats, useStatsLive } from '@/features/stats/api'
+import { useClubCardStats, useClubH2H, useClubPlayerStats, useStatsLive } from '@/features/stats/api'
 import { DailyBoards } from '@/features/stats/DailyBoards'
 import { type H2HRow, mostBeaten } from '@/features/stats/select'
 import i18n from '@/i18n'
 import { formatNumber, formatPercent } from '@/lib/format'
 import { HIT, color, font, radius, space } from '@/theme/tokens'
 
-/** Players tab: the club leaderboard. Wins and losses per player and the opponent each beats most. */
+/**
+ * Players tab: the club leaderboard. Wins and losses per player and the opponent each beats most.
+ * The Cards board ranks the same way over online card games only (they also count on the main board).
+ */
 export default function PlayersScreen() {
   const { t } = useTranslation('players')
   const current = useCurrentClub()
   const members = useClubMembers(current.club.id)
-  const stats = useClubPlayerStats(current.club.id)
+  const allStats = useClubPlayerStats(current.club.id)
+  const cardStats = useClubCardStats(current.club.id)
   const h2h = useClubH2H(current.club.id)
   const online = useOnlineMembers(current.club.id)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
-  const [view, setView] = useState<'board' | 'daily'>('board')
+  const [view, setView] = useState<'board' | 'cards' | 'daily'>('board')
   const me = useUserId()
   useStatsLive(current.club.id)
   const isAdmin = current.role === 'owner' || current.role === 'admin'
+  const cards = view === 'cards'
+  const stats = cards ? cardStats : allStats
+  const board = view !== 'daily'
   const roster = buildRoster(members.members, stats.data ?? [], i18n.language)
   // Places come from the full board, so a search keeps everyone's real rank.
   const ranked = roster.map((p, i) => ({ p, rank: p.games > 0 && !p.isNew ? i + 1 : null }))
@@ -41,7 +48,8 @@ export default function PlayersScreen() {
 
   const refresh = (): void => {
     void members.refetch()
-    void stats.refetch()
+    void allStats.refetch()
+    void cardStats.refetch()
     void h2h.refetch()
   }
 
@@ -59,21 +67,27 @@ export default function PlayersScreen() {
         onChange={setView}
         options={[
           { value: 'board', label: t('view.board') },
+          { value: 'cards', label: t('view.cards') },
           { value: 'daily', label: t('view.daily') },
         ]}
       />
       {view === 'daily' ? <DailyBoards clubId={current.club.id} members={members.members} me={me} /> : null}
-      {view === 'board' ? <KpiCards kpis={clubKpis(stats.data ?? [])} nameOf={members.nameOf} /> : null}
-      {view === 'board' && roster.length > 0 ? <SearchBox value={query} onChange={setQuery} /> : null}
-      {view === 'board' && roster.length > 0 && shown.length === 0 ? (
+      {cards ? (
+        <Text variant="caption" tone={color.inkMuted}>
+          {t('cardsHow')}
+        </Text>
+      ) : null}
+      {board ? <KpiCards kpis={clubKpis(stats.data ?? [])} nameOf={members.nameOf} /> : null}
+      {board && roster.length > 0 ? <SearchBox value={query} onChange={setQuery} /> : null}
+      {board && roster.length > 0 && shown.length === 0 ? (
         <EmptyState icon="search-outline" title={t('noMatch', { query: query.trim() })} />
       ) : null}
-      {view === 'board' && shown.length > 0 ? (
+      {board && shown.length > 0 ? (
         <Text variant="caption" tone={color.inkMuted}>
           {t('rankingHow')}
         </Text>
       ) : null}
-      {view === 'board' && shown.length > 0 ? (
+      {board && shown.length > 0 ? (
         <Card style={styles.card}>
           {shown.map(({ p, rank }, i) => (
             <View key={p.userId}>
@@ -84,7 +98,7 @@ export default function PlayersScreen() {
               ) : i > 0 ? (
                 <View style={styles.rule} />
               ) : null}
-              <LeaderRow player={p} rank={rank} h2h={h2h.data ?? []} nameOf={members.nameOf} online={online.has(p.userId)} />
+              <LeaderRow player={p} rank={rank} h2h={cards ? [] : (h2h.data ?? [])} nameOf={members.nameOf} online={online.has(p.userId)} />
             </View>
           ))}
         </Card>

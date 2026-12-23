@@ -581,6 +581,7 @@ export type Database = {
           abandon_approvals: Database['public']['Enums']['team'][]
           clock_expired_at: string | null
           continued_at: string | null
+          card_table_id: string | null
         }
         Insert: {
           id?: string
@@ -605,6 +606,7 @@ export type Database = {
           abandon_approvals?: Database['public']['Enums']['team'][]
           clock_expired_at?: string | null
           continued_at?: string | null
+          card_table_id?: string | null
         }
         Update: {
           id?: string
@@ -629,8 +631,16 @@ export type Database = {
           abandon_approvals?: Database['public']['Enums']['team'][]
           clock_expired_at?: string | null
           continued_at?: string | null
+          card_table_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "games_card_table_id_fkey"
+            columns: ["card_table_id"]
+            isOneToOne: true
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "games_club_id_fkey"
             columns: ["club_id"]
@@ -1150,6 +1160,26 @@ export type Database = {
       }
     }
     Views: {
+      v_card_player_stats: {
+        Row: {
+          club_id: string | null
+          user_id: string | null
+          games: number | null
+          wins: number | null
+          losses: number | null
+          draws: number | null
+          win_rate: number | null
+          avg_points_per_game: number | null
+          avg_points_per_round: number | null
+          biggest_win_margin: number | null
+          longest_game_rounds: number | null
+          cuts: number | null
+          cuts_per_game: number | null
+          current_streak: number | null
+          best_streak: number | null
+        }
+        Relationships: []
+      }
       v_game_history: {
         Row: {
           game_id: string | null

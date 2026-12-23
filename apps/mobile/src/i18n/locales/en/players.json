@@ -16,6 +16,7 @@
   "noMatch": "No player matches “{{query}}”",
   "view": {
     "board": "Leaderboard",
+    "cards": "Cards",
     "daily": "Daily"
   },
   "daily": {
@@ -43,5 +44,6 @@
     "bestWinRateA11y": "Best win %: {{name}}, {{n}}"
   },
   "winRateA11y": "Win rate {{rate}}",
-  "newSection": "New: fewer than {{n}} games, not ranked yet"
+  "newSection": "New: fewer than {{n}} games, not ranked yet",
+  "cardsHow": "Online card games only (practice games against the computer don't count). They also count on the Leaderboard."
 }

@@ -122,6 +122,18 @@ export function usePairH2H(clubId: string, first: PairIds | null, second: PairId
   })
 }
 
+/** The same totals over online card games only (the Cards board on the Players tab). */
+export function useClubCardStats(clubId: string) {
+  return useQuery({
+    queryKey: key(clubId, 'players-cards'),
+    queryFn: async (): Promise<PlayerStatsRow[]> => {
+      const { data, error } = await supabase.from('v_card_player_stats').select('*').eq('club_id', clubId)
+      if (error) throw error
+      return data
+    },
+  })
+}
+
 /** Every player's totals in the club (one row per player with games), for the Players tab. */
 export function useClubPlayerStats(clubId: string) {
   return useQuery({
