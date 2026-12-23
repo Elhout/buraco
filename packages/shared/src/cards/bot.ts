@@ -1,10 +1,23 @@
 import { WILD_RANK, cardOf, cardPoints } from './cards'
-import { type HandState, type Move, type Play, type Seat, CardMoveError, applyMove, teamOfSeat } from './engine'
-import { analyzeMeld } from './melds'
+import {
+  type HandState,
+  type Move,
+  type Play,
+  type Seat,
+  type TableMeld,
+  CardMoveError,
+  applyMove,
+  isBuraco,
+  isClean,
+  teamOfSeat,
+} from './engine'
+import { BURACO_SIZE, analyzeMeld } from './melds'
 
 /**
- * A simple computer player: practice mode and engine simulations. Greedy, not clever: takes the
- * pile when its top card fits, lays down whatever it can, discards its least useful card.
+ * The computer players (practice mode, timed-out turns, simulations). Every seat plays the same
+ * way, your partner included: it takes the pile when it can use it, adds to its team's
+ * combinations, keeps its wild 2s for when they count (a buraco, going out), keeps clean
+ * combinations clean, and does not throw cards the other team can use.
  * Every candidate is checked by the engine, so it never plays an illegal move.
  */
 
@@ -51,7 +64,7 @@ export function meldCandidates(hand: readonly number[]): number[][] {
   return out.filter((ids) => analyzeMeld(ids) !== null)
 }
 
-function bestPlay(s: HandState, seat: Seat): Play | null {
+function basicPlay(s: HandState, seat: Seat): Play | null {
   const team = teamOfSeat(seat)
   const hand = s.hands[seat]!
   for (const m of s.melds.filter((m) => m.team === team)) {
@@ -67,7 +80,7 @@ function bestPlay(s: HandState, seat: Seat): Play | null {
   return null
 }
 
-function discardChoice(hand: readonly number[]): number {
+function basicDiscard(hand: readonly number[]): number {
   const cards = hand.map(cardOf)
   const useful = (c: (typeof cards)[number]): number =>
     cards.filter((o) => o.id !== c.id && (o.rank === c.rank || (o.suit === c.suit && Math.abs(o.rank - c.rank) <= 2))).length
@@ -81,8 +94,94 @@ function discardChoice(hand: readonly number[]): number {
   return ranked[0]!.id
 }
 
-/** The bot's next move for the seat on turn. */
+const isTwo = (id: number): boolean => cardOf(id).rank === WILD_RANK
+const fitsMeld = (m: TableMeld, ids: readonly number[]): boolean => analyzeMeld([...m.cards, ...ids], m.kind) !== null
+const naturalAfter = (m: TableMeld, ids: readonly number[]): boolean => analyzeMeld([...m.cards, ...ids], m.kind)?.wild === null
+
+/** How good a play is (higher is better); null to hold it back for now. */
+function playValue(s: HandState, seat: Seat, play: Play): number | null {
+  const team = teamOfSeat(seat)
+  const hand = s.hands[seat]!
+  const left = hand.length - play.cards.length
+  const usesTwo = play.cards.some(isTwo)
+  const hasBuraco = s.melds.some((m) => m.team === team && isBuraco(m))
+  // Close to going out (or taking the morto), anything that empties the hand is worth it.
+  const goingOut = left <= 3
+  if (play.meld === 'new') {
+    if (!usesTwo) return 20 + play.cards.length * 3
+    return goingOut || hand.length >= 14 ? 6 + play.cards.length : null
+  }
+  const m = s.melds.find((x) => x.id === play.meld)!
+  const size = m.cards.length + play.cards.length
+  const clean = !m.dirtyLocked && naturalAfter(m, play.cards)
+  if (usesTwo) {
+    // A 2 only where it counts: finishing a buraco the team still needs, or going out.
+    if (isClean(m) && m.cards.length >= 4 && !goingOut) return null
+    if (size >= BURACO_SIZE && !isBuraco(m) && !hasBuraco) return 30
+    return goingOut ? 8 : null
+  }
+  // Natural cards: finishing a clean buraco is the best thing on the table.
+  if (size >= BURACO_SIZE && !isBuraco(m)) return clean ? 60 : 40
+  return 25 + (clean ? 5 : 0) + size
+}
+
+function bestPlay(s: HandState, seat: Seat): Play | null {
+  const team = teamOfSeat(seat)
+  const hand = s.hands[seat]!
+  const options: Play[] = []
+  for (const m of s.melds.filter((x) => x.team === team)) for (const id of hand) options.push({ meld: m.id, cards: [id] })
+  for (const cards of meldCandidates(hand)) options.push({ meld: 'new', cards })
+  let best: { play: Play; value: number } | null = null
+  for (const play of options) {
+    const value = playValue(s, seat, play)
+    if (value === null || (best && value <= best.value)) continue
+    if (legal(s, seat, { type: 'play', plays: [play] })) best = { play, value }
+  }
+  return best?.play ?? null
+}
+
+/** The card to throw: never a 2, never one the other team can lay on its table, else the least useful. */
+function discardChoice(s: HandState, seat: Seat): number {
+  const team = teamOfSeat(seat)
+  const hand = s.hands[seat]!
+  const cards = hand.map(cardOf)
+  const theirs = s.melds.filter((m) => m.team !== team)
+  const ours = s.melds.filter((m) => m.team === team)
+  const useful = (c: (typeof cards)[number]): number =>
+    cards.filter(
+      (o) => o.id !== c.id && o.rank !== WILD_RANK && (o.rank === c.rank || (o.suit === c.suit && Math.abs(o.rank - c.rank) <= 2)),
+    ).length
+  const cost = (c: (typeof cards)[number]): number =>
+    (c.rank === WILD_RANK ? 1000 : 0) +
+    (theirs.some((m) => fitsMeld(m, [c.id])) ? 300 : 0) +
+    (ours.some((m) => fitsMeld(m, [c.id])) ? 120 : 0) +
+    useful(c) * 40 -
+    cardPoints(c.rank)
+  return [...cards].sort((a, b) => cost(a) - cost(b) || a.id - b.id)[0]!.id
+}
+
+/** Whether the top of the pile is worth taking: it goes on our table or makes a combination. */
+function wantsPile(s: HandState, seat: Seat): boolean {
+  const top = s.discard[s.discard.length - 1]
+  if (top === undefined || !legal(s, seat, { type: 'take' })) return false
+  const team = teamOfSeat(seat)
+  if (isTwo(top)) return s.discard.length >= 3
+  if (s.melds.some((m) => m.team === team && naturalAfter(m, [top]))) return true
+  const after = applyMove(s, seat, { type: 'take' })
+  const natural = meldCandidates(after.hands[seat]!).some((ids) => ids.includes(top) && !ids.some(isTwo))
+  return natural || (s.discard.length >= 4 && meldCandidates(after.hands[seat]!).some((ids) => ids.includes(top)))
+}
+
+/** The computer's next move for the seat on turn. */
 export function botMove(s: HandState, seat: Seat): Move {
+  if (s.phase === 'draw') return wantsPile(s, seat) ? { type: 'take' } : { type: 'draw' }
+  const play = bestPlay(s, seat)
+  if (play) return { type: 'play', plays: [play] }
+  return { type: 'discard', card: discardChoice(s, seat) }
+}
+
+/** The first, greedy computer player; kept to measure the current one against. */
+export function basicBotMove(s: HandState, seat: Seat): Move {
   if (s.phase === 'draw') {
     const top = s.discard[s.discard.length - 1]
     if (top !== undefined && legal(s, seat, { type: 'take' })) {
@@ -92,7 +191,7 @@ export function botMove(s: HandState, seat: Seat): Move {
     }
     return { type: 'draw' }
   }
-  const play = bestPlay(s, seat)
+  const play = basicPlay(s, seat)
   if (play) return { type: 'play', plays: [play] }
-  return { type: 'discard', card: discardChoice(s.hands[seat]!) }
+  return { type: 'discard', card: basicDiscard(s.hands[seat]!) }
 }

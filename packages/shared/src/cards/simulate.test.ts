@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { seededRandom } from './cards'
 import { type HandState, type Seat, applyMove, cardsAccountedFor, deal } from './engine'
 import { analyzeMeld } from './melds'
-import { botMove } from './bot'
+import { basicBotMove, botMove } from './bot'
 import { scoreHand } from './score'
 
 /** Plays a whole hand with four bots. */
@@ -34,4 +34,30 @@ describe('bot-vs-bot simulation', () => {
     // The bots are simple, but hands still get closed, mortos taken, and stock run out.
     expect(ends.closed).toBeGreaterThan(0)
   }, 60_000)
+})
+
+describe('the computer players', () => {
+  // One team plays the current way, the other the first, greedy way; then they swap seats.
+  const duel = (smart: 'A' | 'B', seeds: number): { smart: number; basic: number } => {
+    const t = { smart: 0, basic: 0 }
+    for (let seed = 1; seed <= seeds; seed++) {
+      let s = deal(seededRandom(seed), (seed % 4) as Seat)
+      let moves = 0
+      while (s.phase !== 'over') {
+        const mine = (s.turn % 2 === 0 ? 'A' : 'B') === smart
+        s = applyMove(s, s.turn, (mine ? botMove : basicBotMove)(s, s.turn))
+        if (++moves > 5000) throw new Error(`hand ${seed} did not finish`)
+      }
+      const score = scoreHand(s)
+      t.smart += score[smart].total
+      t.basic += score[smart === 'A' ? 'B' : 'A'].total
+    }
+    return t
+  }
+  it('play clearly better than the first, greedy version, from either side of the table', () => {
+    for (const side of ['A', 'B'] as const) {
+      const t = duel(side, 200)
+      expect(t.smart, `smart as ${side}: ${t.smart} vs ${t.basic}`).toBeGreaterThan(t.basic * 1.2)
+    }
+  }, 120_000)
 })
