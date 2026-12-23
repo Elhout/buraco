@@ -312,9 +312,8 @@ describe('going out with a 2 on each of two combinations', () => {
   })
 })
 
-describe('throwing back the card taken from the pile', () => {
-  it('is refused in the same turn; any other card may go, and next turn it may too', () => {
-    const top = c(9, 'S')
+describe('throwing back cards taken from the pile', () => {
+  it('refuses every card taken this turn; other cards may go, and the limit ends with the turn', () => {
     const s = table({
       hands: [
         [c(3, 'H'), c(5, 'D'), c(12, 'C')],
@@ -322,19 +321,23 @@ describe('throwing back the card taken from the pile', () => {
         [c(7, 'C'), c(8, 'C')],
         [c(9, 'C'), c(10, 'C')],
       ],
-      discard: [c(4, 'C'), top],
+      discard: [c(4, 'C'), c(9, 'S')],
       phase: 'draw',
     })
     const took = applyMove(s, 0, { type: 'take' })
-    fails(took, 0, { type: 'discard', card: top })
-    expect(() => applyMove(took, 0, { type: 'discard', card: top })).toThrow(new CardMoveError('same_card'))
-    const other = applyMove(took, 0, { type: 'discard', card: c(4, 'C') })
-    expect(other.discard).toEqual([c(4, 'C')])
-    expect(other.takenTop ?? null).toBeNull()
+    expect(() => applyMove(took, 0, { type: 'discard', card: c(9, 'S') })).toThrow(new CardMoveError('same_card'))
+    expect(() => applyMove(took, 0, { type: 'discard', card: c(4, 'C') })).toThrow(new CardMoveError('same_card'))
+    const other = applyMove(took, 0, { type: 'discard', card: c(5, 'D') })
+    expect(other.discard).toEqual([c(5, 'D')])
+    expect(other.takenCards ?? null).toBeNull()
+  })
+  it('lets one go when the hand holds nothing else', () => {
+    const s = table({ hands: [[c(4, 'C'), c(9, 'S')], [c(5, 'C')], [c(7, 'C')], [c(9, 'C')]], phase: 'play' })
+    const out = applyMove({ ...s, takenCards: [c(4, 'C'), c(9, 'S')] }, 0, { type: 'discard', card: c(9, 'S') })
+    expect(out.discard).toEqual([c(9, 'S')])
   })
   it('does not apply after drawing from the stock', () => {
     const s = table({ hands: [[c(3, 'H'), c(5, 'D')], [c(5, 'C')], [c(7, 'C')], [c(9, 'C')]], discard: [c(9, 'S')], phase: 'draw' })
-    const drew = applyMove(s, 0, { type: 'draw' })
-    expect(drew.takenTop ?? null).toBeNull()
+    expect(applyMove(s, 0, { type: 'draw' }).takenCards ?? null).toBeNull()
   })
 })

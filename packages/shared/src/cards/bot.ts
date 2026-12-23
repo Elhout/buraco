@@ -7,6 +7,7 @@ import {
   type TableMeld,
   CardMoveError,
   applyMove,
+  blockedThrow,
   isBuraco,
   isClean,
   teamOfSeat,
@@ -228,8 +229,9 @@ function discardChoice(s: HandState, seat: Seat): number {
     (ours.some((m) => fitsMeld(m, [c.id])) ? 120 : 0) +
     useful(c) * 40 -
     cardPoints(c.rank)
-  // Never the card just taken from the top of the pile (the rules refuse it).
-  const allowed = cards.filter((c) => c.id !== s.takenTop)
+  // Never a card just taken from the pile (the rules refuse it), unless the hand holds nothing else.
+  const fresh = cards.filter((c) => !blockedThrow(s, c.id))
+  const allowed = fresh.length > 0 ? fresh : cards
   return [...allowed].sort((a, b) => cost(a) - cost(b) || a.id - b.id)[0]!.id
 }
 
@@ -272,5 +274,10 @@ export function basicBotMove(s: HandState, seat: Seat): Move {
   }
   const play = basicPlay(s, seat)
   if (play) return { type: 'play', plays: [play] }
-  return { type: 'discard', card: basicDiscard(s.hands[seat]!.filter((id) => id !== s.takenTop)) }
+  return {
+    type: 'discard',
+    card: basicDiscard(
+      s.hands[seat]!.some((id) => !blockedThrow(s, id)) ? s.hands[seat]!.filter((id) => !blockedThrow(s, id)) : s.hands[seat]!,
+    ),
+  }
 }

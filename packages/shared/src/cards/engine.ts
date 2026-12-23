@@ -46,8 +46,8 @@ export interface HandState {
    * table saw them), used by the computer players. Absent on hands saved before it existed.
    */
   readonly known?: readonly (readonly number[])[]
-  /** The top card of the pile the player on turn took this turn: it may not be thrown back. */
-  readonly takenTop?: number | null
+  /** The cards the player on turn took from the pile this turn: none of them may be thrown back. */
+  readonly takenCards?: readonly number[] | null
 }
 
 export type Move =
@@ -123,7 +123,7 @@ function draw(s: HandState, seat: Seat): HandState {
     mortos = mortos.map((m, j) => (j === i ? null : m))
   }
   const card = stock[stock.length - 1]!
-  return { ...s, stock: stock.slice(0, -1), mortos, hands: withHand(s, seat, [...s.hands[seat]!, card]), phase: 'play', takenTop: null }
+  return { ...s, stock: stock.slice(0, -1), mortos, hands: withHand(s, seat, [...s.hands[seat]!, card]), phase: 'play', takenCards: null }
 }
 
 function take(s: HandState, seat: Seat): HandState {
@@ -131,8 +131,7 @@ function take(s: HandState, seat: Seat): HandState {
   // Makart: one card in hand and one card on the pile → draw from the stock instead.
   if (s.hands[seat]!.length === 1 && s.discard.length === 1) throw new CardMoveError('makart')
   const known = [0, 1, 2, 3].map((i) => [...(s.known?.[i] ?? []), ...(i === seat ? s.discard : [])])
-  const takenTop = s.discard[s.discard.length - 1] ?? null
-  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known, takenTop }
+  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known, takenCards: s.discard }
 }
 
 function play(s: HandState, seat: Seat, plays: readonly Play[]): HandState {
@@ -193,16 +192,26 @@ function lock(m: TableMeld): TableMeld {
   return analyzeMeld(m.cards, m.kind)?.wild !== null ? { ...m, dirtyLocked: true } : m
 }
 
+/** Whether a card matches (same rank and suit) one taken from the pile this turn. */
+export function blockedThrow(s: HandState, card: number): boolean {
+  const c = cardOf(card)
+  return (s.takenCards ?? []).some((id) => {
+    const t = cardOf(id)
+    return t.rank === c.rank && t.suit === c.suit
+  })
+}
+
 function discard(s: HandState, seat: Seat, card: number): HandState {
   const hand = s.hands[seat]!
   if (!hand.includes(card)) throw new CardMoveError('not_in_hand')
   // Direct: the last card can never be discarded.
   if (hand.length < 2) throw new CardMoveError('keep_two_cards')
-  // The card just taken from the top of the pile can't be thrown straight back.
-  if (s.takenTop === card) throw new CardMoveError('same_card')
+  // No card taken from the pile this turn can be thrown straight back, nor an identical one from
+  // the other deck (it looks the same on the table), unless the hand holds nothing else to throw.
+  if (blockedThrow(s, card) && hand.some((id) => !blockedThrow(s, id))) throw new CardMoveError('same_card')
   return {
     ...s,
-    takenTop: null,
+    takenCards: null,
     hands: withHand(
       s,
       seat,
