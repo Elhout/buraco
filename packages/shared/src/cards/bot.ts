@@ -125,6 +125,34 @@ function playValue(s: HandState, seat: Seat, play: Play): number | null {
   return 25 + (clean ? 5 : 0) + size
 }
 
+/**
+ * Plays out the whole hand at once when every card fits (new combinations first, then onto the
+ * team's own): one card at a time can't, since a single card may never leave just one behind.
+ */
+function goOut(s: HandState, seat: Seat): Play[] | null {
+  const team = teamOfSeat(seat)
+  let rest = [...s.hands[seat]!]
+  const plays: Play[] = []
+  for (const ids of meldCandidates(rest)) {
+    if (!ids.every((id) => rest.includes(id))) continue
+    plays.push({ meld: 'new', cards: ids })
+    rest = rest.filter((id) => !ids.includes(id))
+  }
+  const adds = new Map<number, number[]>()
+  for (const id of [...rest]) {
+    for (const m of s.melds.filter((x) => x.team === team)) {
+      const cur = adds.get(m.id) ?? []
+      if (analyzeMeld([...m.cards, ...cur, id], m.kind) === null) continue
+      adds.set(m.id, [...cur, id])
+      rest = rest.filter((x) => x !== id)
+      break
+    }
+  }
+  if (rest.length > 0) return null
+  for (const [meld, ids] of adds) plays.push({ meld, cards: ids })
+  return plays.length > 0 && legal(s, seat, { type: 'play', plays }) ? plays : null
+}
+
 function bestPlay(s: HandState, seat: Seat): Play | null {
   const team = teamOfSeat(seat)
   const hand = s.hands[seat]!
@@ -175,6 +203,8 @@ function wantsPile(s: HandState, seat: Seat): boolean {
 /** The computer's next move for the seat on turn. */
 export function botMove(s: HandState, seat: Seat): Move {
   if (s.phase === 'draw') return wantsPile(s, seat) ? { type: 'take' } : { type: 'draw' }
+  const out = goOut(s, seat)
+  if (out) return { type: 'play', plays: out }
   const play = bestPlay(s, seat)
   if (play) return { type: 'play', plays: [play] }
   return { type: 'discard', card: discardChoice(s, seat) }

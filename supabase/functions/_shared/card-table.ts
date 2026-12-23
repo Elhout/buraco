@@ -107,15 +107,14 @@ export function decide(
   if (status !== 'playing' || !loaded.state) return fail(409, 'table_closed')
   const state = loaded.state
 
-  if (action.action === 'timeout') {
-    if (seconds === null || !previous || now < Date.parse(previous)) return fail(409, 'not_expired')
-    const late = state.hand.turn
-    let m = state
-    for (let i = 0; i < MAX_BOT_MOVES && !m.winner && m.hand.phase !== 'over' && m.hand.turn === late; i++) m = cards.botMatchStep(m)
-    return { ok: true, seat, commit: commitOf(m, state) }
-  }
-
   try {
+    if (action.action === 'timeout') {
+      if (seconds === null || !previous || now < Date.parse(previous)) return fail(409, 'not_expired')
+      const late = state.hand.turn
+      let m = state
+      for (let i = 0; i < MAX_BOT_MOVES && !m.winner && m.hand.phase !== 'over' && m.hand.turn === late; i++) m = cards.botMatchStep(m)
+      return { ok: true, seat, commit: commitOf(m, state) }
+    }
     const next = action.action === 'move' ? cards.matchStep(state, seat, action.move) : cards.nextHand(state, random)
     return { ok: true, seat, commit: commitOf(next, state) }
   } catch (e) {

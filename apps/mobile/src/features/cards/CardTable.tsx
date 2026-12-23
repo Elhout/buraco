@@ -107,19 +107,22 @@ export function CardTable({
   const myDraw = myTurn && view.phase === 'draw'
   const myPlay = myTurn && view.phase === 'play'
   // The cards you just drew or took stay marked for the rest of your turn.
-  const [seen, setSeen] = useState(() => ({ key: myHand.join(','), hand: myHand, fresh: [] as number[] }))
+  const [seen, setSeen] = useState(() => ({ key: myHand.join(','), hand: myHand, handNo: view.handNo, fresh: [] as number[] }))
   const handKey = myHand.join(',')
-  if (seen.key !== handKey) {
+  if (seen.handNo !== view.handNo) {
+    // A new deal: nothing in it is "just drawn".
+    setSeen({ key: handKey, hand: myHand, handNo: view.handNo, fresh: [] })
+  } else if (seen.key !== handKey) {
     const arrived = arrivedCards(seen.hand, myHand)
     const held = new Set(myHand)
-    setSeen({ key: handKey, hand: myHand, fresh: arrived.length > 0 ? arrived : seen.fresh.filter((id) => held.has(id)) })
+    setSeen({ ...seen, key: handKey, hand: myHand, fresh: arrived.length > 0 ? arrived : seen.fresh.filter((id) => held.has(id)) })
   }
   // Once your turn is over, the mark goes (it never carries into your next turn).
   if (!myTurn && seen.fresh.length > 0) setSeen({ ...seen, fresh: [] })
   const fresh = myTurn ? seen.fresh : []
 
   /** Sends a move; once it is played, the plan becomes `after` (combinations still unfinished). */
-  const act = async (move: cards.Move, after: Staged = []): Promise<void> => {
+  const act = async (move: cards.Move, after: Staged = [], onRefused?: Staged): Promise<void> => {
     if (busy) return
     setBusy(true)
     try {
@@ -130,6 +133,8 @@ export function CardTable({
         setError(null)
         void Haptics.selectionAsync()
       } else {
+        // Refused: put the cards back the way they were, so nothing looks played that was not.
+        if (onRefused) setStaged(onRefused)
         setError(outcome)
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
       }
@@ -140,6 +145,12 @@ export function CardTable({
 
   // Planned cards show on the table, not in your hand; drop any you no longer hold.
   const inHand = new Set(myHand)
+  // Chosen cards you no longer hold (played, thrown by the timer, a new deal) stop being chosen.
+  if (selected.some((id) => !inHand.has(id))) setSelected(selected.filter((id) => inHand.has(id)))
+  // Unfinished plans end with your turn (the timer may have played it for you).
+  if (!myTurn && staged.length > 0) setStaged([])
+  // A new game starts its hand numbers again: show every result panel.
+  if (!over && dismissed !== null) setDismissed(null)
   const plan = staged.filter((p) => p.cards.every((id) => inHand.has(id)))
   const planned = stagedCards(plan)
   const loose = myHand.filter((id) => !planned.has(id))
@@ -162,6 +173,8 @@ export function CardTable({
       setError(myTurn ? 'draw_first' : 'not_your_turn')
       return
     }
+    // A move is still on its way: leave the cards where they are (try again in a moment).
+    if (busy) return
     const next = stage(plan, target, ids)
     setSelected([])
     setError(null)
@@ -172,6 +185,7 @@ export function CardTable({
       void act(
         { type: 'play', plays: ready },
         next.filter((p) => !ready.includes(p)),
+        plan,
       )
     } else void Haptics.selectionAsync()
   }

@@ -175,14 +175,14 @@ describe('turn timer and new cards', () => {
   it('finds the card you just drew', () => {
     expect(arrivedCards([1, 2, 3], [3, 9, 1, 2])).toEqual([9])
   })
-  it('marks nothing for a fresh deal or the morto', () => {
+  it('marks nothing when there was no hand before, and the whole morto when it arrives', () => {
     expect(arrivedCards([], [1, 2, 3])).toEqual([])
     expect(
       arrivedCards(
         [1],
         Array.from({ length: 12 }, (_, i) => i + 1),
       ),
-    ).toEqual([])
+    ).toHaveLength(11)
   })
 })
 

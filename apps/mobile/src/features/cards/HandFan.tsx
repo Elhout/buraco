@@ -181,7 +181,8 @@ const HandCard = memo(function HandCard({
 const SLIDE = LinearTransition.duration(180)
 
 const styles = StyleSheet.create({
-  fan: { width: '100%' },
+  // Always laid out left to right, like cards held in a hand; the drop maths assumes it too.
+  fan: { width: '100%', direction: 'ltr' },
   slot: { position: 'absolute' },
   // A just-drawn card: a bright frame and a dot, so you can see which card you got.
   fresh: {

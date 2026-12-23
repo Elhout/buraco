@@ -31,8 +31,8 @@ describe('bot-vs-bot simulation', () => {
         expect(x.total).toBe(x.melded + x.buracoBonus + x.closing + x.noMorto + x.inHand)
       }
     }
-    // The bots are simple, but hands still get closed, mortos taken, and stock run out.
-    expect(ends.closed).toBeGreaterThan(0)
+    // They go out when they can (several cards in one move), so most hands end with a closing.
+    expect(ends.closed).toBeGreaterThan(ends.stock_out)
   }, 60_000)
 })
 
