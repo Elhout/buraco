@@ -92,7 +92,8 @@ export function GameDetailScreen({ gameId }: { gameId: string }) {
   const note = noteOf(view)
   // Only the owner can correct or remove a game; tournament games feed the standings, so they stay.
   const ownerTools = role === 'owner' && view.game.tournament_match_id === null
-  const editable = ownerTools && (view.game.status === 'finished' || view.game.status === 'live')
+  // An online card game was scored by the server, hand by hand: its rounds are not edited.
+  const editable = ownerTools && !view.game.from_cards && (view.game.status === 'finished' || view.game.status === 'live')
   return (
     <Screen refreshing={false} onRefresh={refresh}>
       <TitleRow />

@@ -113,6 +113,8 @@ export function OnlineTableScreen() {
   if (mySeat === null) {
     // Not one of the four: watch one player (their hand only), chosen once for this table.
     const watched = watch.data ?? null
+    // Already watching someone: wait for their hand rather than offer the choice again.
+    if (watched !== null && !hand.data) return <Screen>{header}</Screen>
     if (watched === null || !hand.data) {
       return (
         <Screen>
@@ -120,7 +122,7 @@ export function OnlineTableScreen() {
           <WatchPicker
             row={row}
             seatName={seatName}
-            loading={watch.isLoading}
+            loading={watch.isLoading || hand.isLoading}
             onPick={async (seat) => {
               await watchSeat(tableId, seat)
               await Promise.all([watch.refetch(), hand.refetch()])

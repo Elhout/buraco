@@ -176,9 +176,10 @@ describe('replays', () => {
       await tx.query(`update public.card_tables set updated_at = now() - interval '3 days 1 minute' where id = $1`, [old])
       expect(await frames(tx, old, watcher())).toEqual([])
 
-      // Any later table activity clears them out.
+      // The next table to finish clears them out.
       const fresh = await fullTable(tx)
       expect(await commit(tx, fresh, 0)).toBe(true)
+      expect(await commit(tx, fresh, 1, 'finished', { turn: 0, winner: 'B', phase: 'over', results: [] })).toBe(true)
       await tx.exec('reset role')
       const { rows } = await tx.query('select 1 from public.card_table_frames where table_id = $1', [old])
       expect(rows).toHaveLength(0)
@@ -194,6 +195,23 @@ describe('replays', () => {
         () => tx.query(`insert into public.card_table_frames (table_id, version, frame) values ('${id}', 9, '{}')`),
         /permission denied/,
       )
+    })
+  })
+})
+
+describe('replays: cleanup keeps running tables', () => {
+  it('a paused table older than 3 days keeps its frames', async () => {
+    await inTx(db, async (tx) => {
+      const paused = await fullTable(tx)
+      expect(await commit(tx, paused, 0)).toBe(true)
+      await tx.exec('reset role')
+      await tx.query(`update public.card_tables set updated_at = now() - interval '4 days' where id = $1`, [paused])
+      const other = await fullTable(tx)
+      expect(await commit(tx, other, 0)).toBe(true)
+      expect(await commit(tx, other, 1, 'finished', { turn: 0, winner: 'B', phase: 'over', results: [] })).toBe(true)
+      await tx.exec('reset role')
+      const { rows } = await tx.query('select 1 from public.card_table_frames where table_id = $1', [paused])
+      expect(rows).toHaveLength(1)
     })
   })
 })

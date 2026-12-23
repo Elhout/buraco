@@ -18,6 +18,7 @@ const game = (over: Partial<GameRow> = {}): GameRow => ({
   tournament_match_id: null,
   continued_at: null,
   card_table_id: null,
+  from_cards: false,
   created_at: ts,
   invite_expires_at: null,
   invite_warned_at: null,

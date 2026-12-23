@@ -193,3 +193,48 @@ describe('finished online card tables count as games', () => {
     })
   })
 })
+
+describe('review fixes', () => {
+  it('the table opener can still delete their account; the game stays on both boards', async () => {
+    await inTx(db, async (tx) => {
+      const id = await fullTable(tx)
+      await playToEnd(tx, id)
+      const g = (await gameOf(tx, id))[0]!
+      await asService(tx, () => tx.query(`select public.anonymize_user($1)`, [p(0)]))
+      await tx.query(`delete from auth.users where id = $1`, [p(0)])
+      const { rows } = await tx.query<{ created_by: string | null }>('select created_by from public.card_tables where id = $1', [id])
+      expect(rows).toEqual([{ created_by: null }])
+      const game = await tx.query<{ from_cards: boolean; status: string }>('select from_cards, status from public.games where id = $1', [
+        g.id,
+      ])
+      expect(game.rows).toEqual([{ from_cards: true, status: 'finished' }])
+      await actAs(tx, p(1))
+      const cards = await tx.query('select 1 from public.v_card_player_stats where club_id = $1 and user_id = $2', [club.clubId, p(1)])
+      expect(cards.rows).toHaveLength(1)
+    })
+  })
+
+  it('a card game is played to 2,000 whatever the club target', async () => {
+    await inTx(db, async (tx) => {
+      await tx.query('update public.clubs set target_score = 3000 where id = $1', [club.clubId])
+      const id = await fullTable(tx)
+      await playToEnd(tx, id)
+      const { rows } = await tx.query<{ target: number }>(
+        `select (config_snapshot ->> 'target_score')::integer as target from public.games where card_table_id = $1`,
+        [id],
+      )
+      expect(rows).toEqual([{ target: 2000 }])
+    })
+  })
+
+  it('rounds of a card game cannot be edited, even by the owner (the server scored them)', async () => {
+    await inTx(db, async (tx) => {
+      const id = await fullTable(tx)
+      await playToEnd(tx, id)
+      const g = (await gameOf(tx, id))[0]!
+      const { rows } = await tx.query<{ id: string }>('select id from public.rounds where game_id = $1 and round_no = 1', [g.id])
+      await actAs(tx, p(0)) // the club owner
+      await expect(rpc(tx, 'public.edit_round_scores($1, 2000, 0)', [rows[0]!.id])).rejects.toThrow(/card games cannot be edited/)
+    })
+  })
+})

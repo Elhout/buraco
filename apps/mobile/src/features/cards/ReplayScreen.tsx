@@ -10,7 +10,7 @@ import { useCurrentClub } from '@/features/clubs/ClubProvider'
 import { formatNumber } from '@/lib/format'
 import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientation'
 import { font } from '@/theme/tokens'
-import { REPLAY_DAYS, type ReplayFrame, useCardTable, useReplay } from './api'
+import { REPLAY_DAYS, type ReplayFrame, useReplay, useReplayTable } from './api'
 import { lastMoveText } from './CardTable'
 import { handStart, sortHand } from './model'
 import { CardBack, PlayingCard } from './PlayingCard'
@@ -28,7 +28,7 @@ export function ReplayScreen() {
   const tableId = id ?? ''
   const { club } = useCurrentClub()
   const { nameOf } = useClubMembers(club.id)
-  const { table } = useCardTable(tableId)
+  const table = useReplayTable(tableId)
   const replay = useReplay(tableId)
   const seats = table.data?.seats ?? []
   return (

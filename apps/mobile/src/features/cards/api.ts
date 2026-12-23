@@ -28,7 +28,8 @@ export type TurnSeconds = (typeof TURN_SECONDS)[number]
 export interface CardTableRow {
   readonly id: string
   readonly clubId: string
-  readonly createdBy: string
+  /** Null once the member who opened it deleted their account. */
+  readonly createdBy: string | null
   readonly status: TableStatus
   readonly view: OnlineView | null
   readonly turnSeconds: number | null
@@ -45,7 +46,7 @@ const SELECT = 'id, club_id, created_by, status, view, turn_seconds, version, up
 type Raw = {
   id: string
   club_id: string
-  created_by: string
+  created_by: string | null
   status: string
   view: unknown
   turn_seconds: number | null
@@ -137,6 +138,11 @@ export function useReplay(tableId: string) {
   return useQuery({ queryKey: qk.cardReplay(tableId), queryFn: () => fetchReplay(tableId), staleTime: Infinity })
 }
 
+/** The table's seats for a replay: read once, nothing live (the game is over). */
+export function useReplayTable(tableId: string) {
+  return useQuery({ queryKey: qk.cardReplayTable(tableId), queryFn: () => fetchTable(tableId), staleTime: Infinity })
+}
+
 /** The seat you watch at this table, or null (you may choose one, once). */
 export async function fetchMyWatch(tableId: string, me: string): Promise<cards.Seat | null> {
   const { data, error } = await supabase.from('card_table_watchers').select('seat').eq('table_id', tableId).eq('user_id', me).maybeSingle()
@@ -224,6 +230,7 @@ export function useTableActions(tableId: string) {
   return async (action: TableAction): Promise<MoveOutcome> => {
     const outcome = await sendAction(tableId, action)
     await Promise.all([
+      client.invalidateQueries({ queryKey: qk.cardWatch(tableId) }),
       client.invalidateQueries({ queryKey: qk.cardTable(tableId) }),
       client.invalidateQueries({ queryKey: qk.cardHand(tableId) }),
     ])

@@ -24,8 +24,10 @@ export const qk = {
   cardTables: (clubId: string) => ['club', clubId, 'cardTables'] as const,
   cardTable: (tableId: string) => ['cardTable', tableId] as const,
   cardHand: (tableId: string) => ['cardTable', tableId, 'hand'] as const,
-  cardWatch: (tableId: string) => ['cardTable', tableId, 'watch'] as const,
-  cardReplay: (tableId: string) => ['cardTable', tableId, 'replay'] as const,
+  // Outside the ['cardTable', id] prefix, which every move refreshes: these change once at most.
+  cardWatch: (tableId: string) => ['cardWatch', tableId] as const,
+  cardReplay: (tableId: string) => ['cardReplay', tableId] as const,
+  cardReplayTable: (tableId: string) => ['cardReplay', tableId, 'table'] as const,
   cardRecent: (clubId: string) => ['club', clubId, 'cardTables', 'recent'] as const,
 
   tournaments: (clubId: string) => ['club', clubId, 'tournaments'] as const,

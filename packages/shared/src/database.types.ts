@@ -174,7 +174,7 @@ export type Database = {
         Row: {
           id: string
           club_id: string
-          created_by: string
+          created_by: string | null
           status: string
           view: Json | null
           winner: string | null
@@ -186,7 +186,7 @@ export type Database = {
         Insert: {
           id?: string
           club_id: string
-          created_by: string
+          created_by?: string | null
           status?: string
           view?: Json | null
           winner?: string | null
@@ -198,7 +198,7 @@ export type Database = {
         Update: {
           id?: string
           club_id?: string
-          created_by?: string
+          created_by?: string | null
           status?: string
           view?: Json | null
           winner?: string | null
@@ -647,6 +647,7 @@ export type Database = {
           clock_expired_at: string | null
           continued_at: string | null
           card_table_id: string | null
+          from_cards: boolean
         }
         Insert: {
           id?: string
@@ -672,6 +673,7 @@ export type Database = {
           clock_expired_at?: string | null
           continued_at?: string | null
           card_table_id?: string | null
+          from_cards?: boolean
         }
         Update: {
           id?: string
@@ -697,6 +699,7 @@ export type Database = {
           clock_expired_at?: string | null
           continued_at?: string | null
           card_table_id?: string | null
+          from_cards?: boolean
         }
         Relationships: [
           {
