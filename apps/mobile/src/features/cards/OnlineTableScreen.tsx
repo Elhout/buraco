@@ -10,13 +10,14 @@ import { useClubMembers } from '@/features/clubs/members'
 import { useCurrentClub } from '@/features/clubs/ClubProvider'
 import { useConnectionAlert } from '@/lib/realtime'
 import { color, radius, space, teamColor } from '@/theme/tokens'
-import { type CardTableRow, endTable, leaveTable, sitAt, useCardTable, useTableActions } from './api'
+import { type CardTableRow, endTable, leaveTable, sitAt, useCardTable, useMyWatch, useTableActions, watchSeat } from './api'
 import { CardTable } from './CardTable'
 
 /**
  * /cards/table/[id]: an online table. Waiting: pick a seat (seats 0 and 2 are team A, 1 and 3
  * team B); anyone seated starts once all four are in. Playing: the card table from your seat,
- * every move checked by the server.
+ * every move checked by the server. Members who are not playing pick one player to watch (only
+ * that player's hand, never another at this table). Once it is over, anyone can replay it.
  */
 export function OnlineTableScreen() {
   const { t } = useTranslation('cards')
@@ -27,6 +28,7 @@ export function OnlineTableScreen() {
   const { nameOf } = useClubMembers(club.id)
   const { table, hand, realtime } = useCardTable(tableId)
   const act = useTableActions(tableId)
+  const watch = useMyWatch(tableId, me)
   const down = useConnectionAlert(realtime)
   const [ending, setEnding] = useState(false)
 
@@ -60,11 +62,34 @@ export function OnlineTableScreen() {
     />
   )
 
+  const replayButton = row.view ? (
+    <Button
+      label={t('replay.open')}
+      variant="secondary"
+      block
+      onPress={() => router.push({ pathname: '/cards/replay/[id]', params: { id: tableId } })}
+    />
+  ) : null
+
   if (row.status === 'abandoned') {
     return (
       <Screen>
         {header}
         <Banner tone="info">{t('online.closed')}</Banner>
+        {replayButton}
+      </Screen>
+    )
+  }
+
+  if (row.status === 'finished' && row.view && (mySeat === null || !hand.data)) {
+    return (
+      <Screen>
+        {header}
+        <Text variant="title">{t('online.over', { team: row.view.winner ?? '' })}</Text>
+        <Text variant="body" tone={color.inkMuted}>
+          {t('online.score', { a: row.view.totals.A, b: row.view.totals.B })}
+        </Text>
+        {replayButton}
       </Screen>
     )
   }
@@ -83,18 +108,53 @@ export function OnlineTableScreen() {
     )
   }
 
-  if (mySeat === null || !hand.data) {
-    // Not one of the four: the scores only (hands are never shown to anyone else).
+  const seatName = (seat: cards.Seat): string => nameOf(row.seats.find((s) => s.seat === seat)?.userId ?? null)
+
+  if (mySeat === null) {
+    // Not one of the four: watch one player (their hand only), chosen once for this table.
+    const watched = watch.data ?? null
+    if (watched === null || !hand.data) {
+      return (
+        <Screen>
+          {header}
+          <WatchPicker
+            row={row}
+            seatName={seatName}
+            loading={watch.isLoading}
+            onPick={async (seat) => {
+              await watchSeat(tableId, seat)
+              await Promise.all([watch.refetch(), hand.refetch()])
+            }}
+          />
+        </Screen>
+      )
+    }
     return (
-      <Screen>
-        {header}
-        <Text variant="title">{t('online.inProgress')}</Text>
-        <Text variant="body" tone={color.inkMuted}>
-          {t('online.score', { a: row.view.totals.A, b: row.view.totals.B })}
-        </Text>
-      </Screen>
+      <CardTable
+        view={row.view}
+        myHand={hand.data.cards}
+        mySeat={watched}
+        seatName={seatName}
+        onMove={() => 'not_your_turn'}
+        deadline={row.view.deadline ?? null}
+        onNextHand={() => undefined}
+        onGameOver={() => router.replace('/cards')}
+        gameOverLabel={t('online.backToCards')}
+        onBack={() => router.replace('/cards')}
+        notice={
+          <>
+            {notice}
+            <Text style={styles.watching} numberOfLines={1}>
+              {t('watch.watching', { name: seatName(watched) })}
+            </Text>
+          </>
+        }
+        watching
+      />
     )
   }
+
+  if (!hand.data) return <Screen>{header}</Screen>
 
   return (
     <>
@@ -102,7 +162,7 @@ export function OnlineTableScreen() {
         view={row.view}
         myHand={hand.data.cards}
         mySeat={mySeat}
-        seatName={(seat) => nameOf(row.seats.find((s) => s.seat === seat)?.userId ?? null)}
+        seatName={seatName}
         onMove={(move) => act({ action: 'move', move })}
         deadline={row.view.deadline ?? null}
         onTimeout={() => void act({ action: 'timeout' })}
@@ -224,6 +284,83 @@ function Lobby({
   )
 }
 
+/** Pick the one player to watch; the choice is final for this table. */
+function WatchPicker({
+  row,
+  seatName,
+  loading,
+  onPick,
+}: {
+  row: CardTableRow
+  seatName: (seat: cards.Seat) => string
+  loading: boolean
+  onPick: (seat: cards.Seat) => Promise<void>
+}) {
+  const { t } = useTranslation('cards')
+  const [chosen, setChosen] = useState<cards.Seat | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const totals = row.view?.totals ?? { A: 0, B: 0 }
+  return (
+    <Stack gap={space.lg}>
+      <Stack gap={space.xs}>
+        <Text variant="display" accessibilityRole="header">
+          {t('watch.title')}
+        </Text>
+        <Text variant="body" tone={color.inkMuted}>
+          {t('online.score', { a: totals.A, b: totals.B })}
+        </Text>
+        <Text variant="body" tone={color.inkMuted}>
+          {t('watch.body')}
+        </Text>
+      </Stack>
+      <View style={styles.grid}>
+        {([0, 1, 2, 3] as const).map((seat) => {
+          const team = cards.teamOfSeat(seat)
+          return (
+            <Pressable
+              key={seat}
+              disabled={loading || busy}
+              accessibilityRole="button"
+              accessibilityState={{ selected: chosen === seat }}
+              onPress={() => setChosen(seat)}
+              style={({ pressed }) => [
+                styles.seat,
+                { borderColor: teamColor(team) },
+                chosen === seat && styles.mySeat,
+                pressed && { backgroundColor: color.raised },
+              ]}>
+              <Text variant="caption" tone={teamColor(team)}>
+                {t('online.seat', { team })}
+              </Text>
+              <Text variant="bodyStrong" numberOfLines={1}>
+                {seatName(seat)}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      {chosen !== null ? <Banner tone="warning">{t('watch.final', { name: seatName(chosen) })}</Banner> : null}
+      <ErrorText error={error} />
+      <Button
+        label={chosen === null ? t('watch.pick') : t('watch.confirm', { name: seatName(chosen) })}
+        size="lg"
+        block
+        disabled={chosen === null}
+        loading={busy}
+        onPress={() => {
+          if (chosen === null) return
+          setBusy(true)
+          setError(null)
+          onPick(chosen)
+            .catch(setError)
+            .finally(() => setBusy(false))
+        }}
+      />
+    </Stack>
+  )
+}
+
 function EndTableSheet({ visible, onClose, onEnd }: { visible: boolean; onClose: () => void; onEnd: () => Promise<void> }) {
   const { t } = useTranslation('cards')
   const [busy, setBusy] = useState(false)
@@ -257,4 +394,5 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', gap: space.md },
   seat: { flex: 1, padding: space.md, borderRadius: radius.md, borderWidth: 1, gap: space.xxs, minHeight: 72, justifyContent: 'center' },
   mySeat: { borderWidth: 2, backgroundColor: color.raised },
+  watching: { color: '#F2C94C', fontSize: 12, textAlign: 'center', paddingVertical: 2 },
 })

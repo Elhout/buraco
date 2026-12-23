@@ -36,7 +36,8 @@
     "reconnecting": "Reconnecting… the table may be out of date.",
     "turnTime": "Time per turn",
     "noTimer": "No timer",
-    "seconds": "{{n}} sec"
+    "seconds": "{{n}} sec",
+    "over": "Game over: team {{team}} won"
   },
   "rules": {
     "title": "Rules (Professional, Direct, Makart)",
@@ -152,5 +153,33 @@
   },
   "mortoLabel": "Morto",
   "mortosLeft_one": "{{count}} morto left",
-  "mortosLeft_other": "{{count}} mortos left"
+  "mortosLeft_other": "{{count}} mortos left",
+  "watch": {
+    "title": "Watch a player",
+    "body": "Choose one player to follow. You'll see that player's cards only, and you can't switch to another player at this table.",
+    "pick": "Choose a player",
+    "confirm": "Watch {{name}}",
+    "final": "You can't change this later: you'll only see {{name}}'s cards at this table.",
+    "watching": "Watching {{name}}'s cards"
+  },
+  "replay": {
+    "open": "Watch replay",
+    "title": "Replay",
+    "recent": "Recent games (replays kept {{n}} days)",
+    "rowWon": "Team {{team}} won",
+    "rowEnded": "Ended early",
+    "gone": "Replay not available",
+    "goneBody": "Replays are kept for {{n}} days after a game, and only once it is over.",
+    "won": "Game over: team {{team}} won",
+    "handOver": "Hand {{n}} over",
+    "dealt": "Hand {{n}} dealt",
+    "team": "Team {{team}}",
+    "pile": "Pile · {{n}}",
+    "prev": "Previous move",
+    "next": "Next move",
+    "prevHand": "Previous hand",
+    "nextHand": "Next hand",
+    "play": "Play",
+    "pause": "Pause"
+  }
 }

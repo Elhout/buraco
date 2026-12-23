@@ -46,6 +46,35 @@ export type Database = {
           },
         ]
       }
+      card_table_frames: {
+        Row: {
+          table_id: string
+          version: number
+          frame: Json
+          created_at: string
+        }
+        Insert: {
+          table_id: string
+          version: number
+          frame: Json
+          created_at?: string
+        }
+        Update: {
+          table_id?: string
+          version?: number
+          frame?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_table_frames_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       card_table_seats: {
         Row: {
           table_id: string
@@ -101,6 +130,42 @@ export type Database = {
             columns: ["table_id"]
             isOneToOne: true
             referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      card_table_watchers: {
+        Row: {
+          table_id: string
+          user_id: string
+          seat: number
+          created_at: string
+        }
+        Insert: {
+          table_id: string
+          user_id: string
+          seat: number
+          created_at?: string
+        }
+        Update: {
+          table_id?: string
+          user_id?: string
+          seat?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_table_watchers_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_table_watchers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1342,6 +1407,7 @@ export type Database = {
       can_read_game: { Args: { p_game_id: string }; Returns: boolean }
       can_read_tournament: { Args: { p_tournament_id: string }; Returns: boolean }
       cancel_game: { Args: { p_game_id: string }; Returns: undefined }
+      card_replay_days: { Args: Record<PropertyKey, never>; Returns: string }
       change_pin: { Args: { p_old_pin: string; p_new_pin: string }; Returns: Json }
       check_my_pin: { Args: { p_pin: string }; Returns: Json }
       club_accounts: { Args: { p_club_id: string }; Returns: { user_id: string; display_name: string; role: Database['public']['Enums']['club_role']; username: string; can_manage: boolean }[] }
@@ -1402,6 +1468,7 @@ export type Database = {
       unregister_device: { Args: { p_token: string }; Returns: undefined }
       verify_ghost_seat: { Args: { p_game_id: string; p_pin: string }; Returns: Json }
       voice_note_readable: { Args: { p_name: string }; Returns: boolean }
+      watch_card_table: { Args: { p_table_id: string; p_seat: number }; Returns: undefined }
     }
     Enums: {
       club_role: 'owner' | 'admin' | 'member'

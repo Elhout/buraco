@@ -84,7 +84,74 @@ export async function fetchTable(tableId: string): Promise<CardTableRow | null> 
   return data ? toRow(data as unknown as Raw) : null
 }
 
-/** Your own hand at the table (RLS returns only yours), or null before the deal / when not seated. */
+/** How long a finished table can be replayed (the database deletes older replays). */
+export const REPLAY_DAYS = 3
+
+/** Tables over in the last REPLAY_DAYS days that were played (a table ended before the deal has nothing to replay). */
+export async function fetchRecentTables(clubId: string): Promise<CardTableRow[]> {
+  const { data, error } = await supabase
+    .from('card_tables')
+    .select(SELECT)
+    .eq('club_id', clubId)
+    .in('status', ['finished', 'abandoned'])
+    .not('view', 'is', null)
+    .gte('updated_at', new Date(Date.now() - REPLAY_DAYS * 24 * 60 * 60_000).toISOString())
+    .order('updated_at', { ascending: false })
+    .limit(20)
+  if (error) throw error
+  return (data as unknown as Raw[]).map(toRow)
+}
+
+export function useRecentTables(clubId: string) {
+  return useQuery({ queryKey: qk.cardRecent(clubId), queryFn: () => fetchRecentTables(clubId) })
+}
+
+/** One saved moment of a game: what everyone saw, plus every player's hand. */
+export interface ReplayFrame {
+  readonly version: number
+  readonly view: OnlineView
+  readonly hands: readonly (readonly number[])[]
+}
+
+/** Every saved moment of a finished table, oldest first (empty while it is played, or after REPLAY_DAYS). */
+export async function fetchReplay(tableId: string): Promise<ReplayFrame[]> {
+  const frames: ReplayFrame[] = []
+  // Read in pages: a long game has more moves than one request returns.
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await supabase
+      .from('card_table_frames')
+      .select('version, frame')
+      .eq('table_id', tableId)
+      .order('version')
+      .range(from, from + 499)
+    if (error) throw error
+    for (const r of data) {
+      const f = r.frame as unknown as { view: OnlineView; hands: number[][] }
+      frames.push({ version: r.version, view: f.view, hands: f.hands })
+    }
+    if (data.length < 500) return frames
+  }
+}
+
+export function useReplay(tableId: string) {
+  return useQuery({ queryKey: qk.cardReplay(tableId), queryFn: () => fetchReplay(tableId), staleTime: Infinity })
+}
+
+/** The seat you watch at this table, or null (you may choose one, once). */
+export async function fetchMyWatch(tableId: string, me: string): Promise<cards.Seat | null> {
+  const { data, error } = await supabase.from('card_table_watchers').select('seat').eq('table_id', tableId).eq('user_id', me).maybeSingle()
+  if (error) throw error
+  return data ? (data.seat as cards.Seat) : null
+}
+
+export function useMyWatch(tableId: string, me: string) {
+  return useQuery({ queryKey: qk.cardWatch(tableId), queryFn: () => fetchMyWatch(tableId, me) })
+}
+
+/**
+ * Your own hand at the table, or the hand of the player you watch (RLS returns only that one), or
+ * null before the deal / when you neither play nor watch.
+ */
 export async function fetchMyHand(tableId: string): Promise<{ cards: number[]; version: number } | null> {
   const { data, error } = await supabase.from('card_hands').select('cards, version').eq('table_id', tableId).maybeSingle()
   if (error) throw error
@@ -123,6 +190,9 @@ export const sitAt = (tableId: string, seat: cards.Seat): Promise<void> =>
   rpc('sit_card_table', { p_table_id: tableId, p_seat: seat }).then(() => undefined)
 export const leaveTable = (tableId: string): Promise<void> => rpc('leave_card_table', { p_table_id: tableId }).then(() => undefined)
 export const endTable = (tableId: string): Promise<void> => rpc('end_card_table', { p_table_id: tableId }).then(() => undefined)
+/** Watch one player at a running table; you can never switch to another player at that table. */
+export const watchSeat = (tableId: string, seat: cards.Seat): Promise<void> =>
+  rpc('watch_card_table', { p_table_id: tableId, p_seat: seat }).then(() => undefined)
 
 export type TableAction = { action: 'start' } | { action: 'next_hand' } | { action: 'timeout' } | { action: 'move'; move: cards.Move }
 

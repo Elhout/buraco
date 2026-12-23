@@ -299,3 +299,21 @@ export function pileSpread(count: number, width: number, cardWidth: number): { s
 
 /** A small fixed tilt and nudge per card, so the pile looks thrown rather than stacked. */
 export const pileJitter = (id: number): { rotate: number; dy: number } => ({ rotate: ((id * 37) % 11) - 5, dy: ((id * 13) % 5) - 2 })
+
+/** Index of the first frame of the hand before / after frame i (a new hand starts when handNo changes). */
+export function handStart(frames: readonly { readonly view: { readonly handNo: number } }[], i: number, dir: -1 | 1): number {
+  const handOf = (k: number) => frames[k]?.view.handNo ?? 0
+  if (dir === 1) {
+    let k = i
+    while (k < frames.length - 1 && handOf(k) === handOf(i)) k++
+    return k
+  }
+  // Back: to the start of this hand, or of the previous one when already at the start.
+  let k = i
+  while (k > 0 && handOf(k - 1) === handOf(i)) k--
+  if (k === i && k > 0) {
+    k--
+    while (k > 0 && handOf(k - 1) === handOf(k)) k--
+  }
+  return k
+}

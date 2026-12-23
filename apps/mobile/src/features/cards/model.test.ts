@@ -1,6 +1,7 @@
 import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
 import {
+  handStart,
   arrivedCards,
   couldBecomeMeld,
   stageProblem,
@@ -224,5 +225,19 @@ describe('stageProblem', () => {
   it('refuses a new combination that can never be one', () => {
     expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(9, 'S')] }], 'new')).toBe('no_combination')
     expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(6, 'H')] }], 'new')).toBeNull()
+  })
+})
+
+describe('handStart (replay: skip a hand)', () => {
+  const frames = [1, 1, 1, 2, 2, 3].map((handNo) => ({ view: { handNo } }))
+  it('forward goes to the first move of the next hand, or stays on the last frame', () => {
+    expect(handStart(frames, 0, 1)).toBe(3)
+    expect(handStart(frames, 4, 1)).toBe(5)
+    expect(handStart(frames, 5, 1)).toBe(5)
+  })
+  it('back goes to the start of this hand, then of the one before', () => {
+    expect(handStart(frames, 4, -1)).toBe(3)
+    expect(handStart(frames, 3, -1)).toBe(0)
+    expect(handStart(frames, 0, -1)).toBe(0)
   })
 })

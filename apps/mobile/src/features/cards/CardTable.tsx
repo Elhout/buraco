@@ -57,9 +57,16 @@ export interface CardTableProps {
   readonly deadline?: string | null
   /** Time ran out: have the computer play that turn. */
   readonly onTimeout?: () => void
+  /**
+   * Someone not playing watches the table from this seat: they see that one player's hand, and
+   * cannot move, deal or end the table.
+   */
+  readonly watching?: boolean
 }
 
 type Rect = { x: number; y: number; w: number; h: number }
+
+const noop = (): void => undefined
 
 /**
  * The card table seen from your seat: your partner opposite, opponents left and right, the stock,
@@ -81,6 +88,7 @@ export function CardTable({
   notice,
   deadline,
   onTimeout,
+  watching = false,
 }: CardTableProps) {
   const { t } = useTranslation('cards')
   const [selected, setSelected] = useState<number[]>([])
@@ -107,7 +115,7 @@ export function CardTable({
   const myTeam = cards.teamOfSeat(mySeat)
   const theirTeam: cards.CardTeam = myTeam === 'A' ? 'B' : 'A'
   const over = view.phase === 'over'
-  const myTurn = !over && view.turn === mySeat
+  const myTurn = !watching && !over && view.turn === mySeat
   const myDraw = myTurn && view.phase === 'draw'
   const myPlay = myTurn && view.phase === 'play'
   // The cards you just drew or took stay marked for the rest of your turn.
@@ -412,9 +420,15 @@ export function CardTable({
       cards={shownHand}
       selected={selected}
       fresh={fresh}
-      onTap={toggle}
-      onDoubleTap={discard}
-      onDrop={drop}
+      onTap={watching ? noop : toggle}
+      onDoubleTap={watching ? noop : discard}
+      onDrop={(id, x, y) => {
+        if (!watching) drop(id, x, y)
+        else {
+          const r = targets.rects.get('hand')
+          if (r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) rearrange([id], x, y, r)
+        }
+      }}
       onDragStart={measure}
       fanRef={zoneRef('hand')}
       flat={landscape}
@@ -446,7 +460,7 @@ export function CardTable({
           )}
         </>
       ) : null}
-      {over && dismissed === view.handNo ? (
+      {over && dismissed === view.handNo && (view.winner || !watching) ? (
         <TableButton
           label={view.winner ? gameOverLabel : t('result.nextHand')}
           tone="gold"
@@ -473,6 +487,7 @@ export function CardTable({
         view={view}
         myTeam={myTeam}
         onNext={onNextHand}
+        canDeal={!watching}
         onGameOver={onGameOver}
         gameOverLabel={gameOverLabel}
         onClose={() => setDismissed(view.handNo)}
@@ -560,7 +575,7 @@ export function CardTable({
               <View style={styles.laneInfo}>
                 {message}
                 {plan.length > 0 ? <TableButton small label={t('actions.clear')} onPress={() => setStaged([])} /> : null}
-                {over && dismissed === view.handNo ? (
+                {over && dismissed === view.handNo && (view.winner || !watching) ? (
                   <TableButton
                     small
                     label={view.winner ? gameOverLabel : t('result.nextHand')}
@@ -750,7 +765,7 @@ function TableButton({
 
 type T = ReturnType<typeof useTranslation<'cards'>>['t']
 
-function lastMoveText(t: T, last: cards.LastMove, name: string): string {
+export function lastMoveText(t: T, last: cards.LastMove, name: string): string {
   switch (last.type) {
     case 'draw':
       return t('last.draw', { name })

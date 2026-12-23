@@ -12,6 +12,7 @@ export function HandResultSheet({
   view,
   myTeam,
   onNext,
+  canDeal = true,
   onGameOver,
   gameOverLabel,
   onClose,
@@ -19,6 +20,8 @@ export function HandResultSheet({
   view: cards.TableView
   myTeam: cards.CardTeam
   onNext: () => void
+  /** False for someone watching: they cannot deal the next hand (the summary only closes). */
+  canDeal?: boolean
   onGameOver: () => void
   gameOverLabel: string
   onClose: () => void
@@ -92,13 +95,15 @@ export function HandResultSheet({
               style={({ pressed }) => [styles.button, styles.light, pressed && styles.pressed]}>
               <Text style={styles.buttonText}>{t('result.seeTable')}</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              testID="result-next"
-              onPress={view.winner ? onGameOver : onNext}
-              style={({ pressed }) => [styles.button, styles.gold, pressed && styles.pressed]}>
-              <Text style={[styles.buttonText, styles.goldText]}>{view.winner ? gameOverLabel : t('result.nextHand')}</Text>
-            </Pressable>
+            {view.winner || canDeal ? (
+              <Pressable
+                accessibilityRole="button"
+                testID="result-next"
+                onPress={view.winner ? onGameOver : onNext}
+                style={({ pressed }) => [styles.button, styles.gold, pressed && styles.pressed]}>
+                <Text style={[styles.buttonText, styles.goldText]}>{view.winner ? gameOverLabel : t('result.nextHand')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         </ScrollView>
       </Animated.View>

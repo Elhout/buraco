@@ -7,7 +7,7 @@ import { useUserId } from '@/features/auth/SessionProvider'
 import { useClubMembers } from '@/features/clubs/members'
 import { useCurrentClub } from '@/features/clubs/ClubProvider'
 import { color, radius, space, teamColor } from '@/theme/tokens'
-import { type CardTableRow, TURN_SECONDS, type TurnSeconds, createTable, useOpenTables } from './api'
+import { type CardTableRow, REPLAY_DAYS, TURN_SECONDS, type TurnSeconds, createTable, useOpenTables, useRecentTables } from './api'
 
 /** The Cards tab's club tables: open a new one, or join one that is waiting or being played. */
 export function OnlineTables() {
@@ -15,6 +15,7 @@ export function OnlineTables() {
   const { club } = useCurrentClub()
   const me = useUserId()
   const tables = useOpenTables(club.id)
+  const recent = useRecentTables(club.id)
   const { nameOf } = useClubMembers(club.id)
   const [creating, setCreating] = useState(false)
   const [timer, setTimer] = useState<'off' | `${TurnSeconds}`>('30')
@@ -61,8 +62,48 @@ export function OnlineTables() {
           onChange={setTimer}
         />
         <Button label={t('online.new')} variant="secondary" block loading={creating} onPress={() => void open()} />
+        {recent.data && recent.data.length > 0 ? (
+          <Stack gap={space.sm}>
+            <Text variant="label" tone={color.inkMuted}>
+              {t('replay.recent', { n: REPLAY_DAYS })}
+            </Text>
+            {recent.data.map((row) => (
+              <RecentRow key={row.id} row={row} nameOf={nameOf} />
+            ))}
+          </Stack>
+        ) : null}
       </Stack>
     </Card>
+  )
+}
+
+/** A game played in the last few days: tap to replay it with every player's cards. */
+function RecentRow({ row, nameOf }: { row: CardTableRow; nameOf: (id: string) => string }) {
+  const { t } = useTranslation('cards')
+  const team = (seats: readonly number[]) =>
+    row.seats
+      .filter((s) => seats.includes(s.seat))
+      .map((s) => nameOf(s.userId))
+      .join(' & ') || '—'
+  const totals = row.view?.totals ?? { A: 0, B: 0 }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push({ pathname: '/cards/replay/[id]', params: { id: row.id } })}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.raised }]}>
+      <View style={styles.teams}>
+        <Text variant="label" tone={teamColor('A')} numberOfLines={1}>
+          A · {team([0, 2])} · {totals.A}
+        </Text>
+        <Text variant="label" tone={teamColor('B')} numberOfLines={1}>
+          B · {team([1, 3])} · {totals.B}
+        </Text>
+      </View>
+      <Text variant="caption" tone={color.accent}>
+        {row.status === 'finished' && row.view?.winner ? t('replay.rowWon', { team: row.view.winner }) : t('replay.rowEnded')} ·{' '}
+        {t('replay.open')}
+      </Text>
+    </Pressable>
   )
 }
 
