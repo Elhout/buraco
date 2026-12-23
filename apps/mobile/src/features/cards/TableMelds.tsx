@@ -64,7 +64,13 @@ export function TableMelds({
   ]
   const fit: MeldFit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE, { gap: 3, frame: 5 }) : { ...BASE, reveal: 18, dir: 'down' }
   return (
-    <Pressable ref={zoneRef?.('side')} style={[styles.side, { flex: weight }]} collapsable={false} disabled={!onNew} onPress={onNew}>
+    <Pressable
+      ref={zoneRef?.('side')}
+      testID={`side-${team}`}
+      style={[styles.side, { flex: weight }]}
+      collapsable={false}
+      disabled={!onNew}
+      onPress={onNew}>
       <Text style={styles.label}>{label}</Text>
       <ScrollView
         style={styles.scroll}
@@ -82,6 +88,7 @@ export function TableMelds({
               <Pressable
                 key={m.id}
                 ref={zoneRef?.(`meld:${m.id}`)}
+                testID={`meld-${m.id}`}
                 collapsable={false}
                 disabled={!onAddTo}
                 onPress={() => onAddTo?.(m.id)}
@@ -106,6 +113,7 @@ export function TableMelds({
               <Pressable
                 key={`plan${i}`}
                 ref={zoneRef?.(`planned:${i}`)}
+                testID={`planned-${i}`}
                 collapsable={false}
                 disabled={!onAddTo}
                 onPress={() => onAddTo?.({ planned: i })}

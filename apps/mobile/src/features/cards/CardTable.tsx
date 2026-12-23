@@ -211,6 +211,9 @@ export function CardTable({
   }
   const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const discard = (id: number): void => {
+    // A throw (double tap or drag) never leaves the card chosen, even when it is refused: the
+    // double tap's first tap chose it, and it would slip into the next combination unnoticed.
+    setSelected((sel) => sel.filter((x) => x !== id))
     if (!myPlay) {
       setError(myTurn ? 'draw_first' : 'not_your_turn')
       return
@@ -296,7 +299,8 @@ export function CardTable({
       onPress={() => void act({ type: 'draw' })}
       style={[styles.pile, myDraw && styles.glow]}
       accessibilityRole="button"
-      accessibilityLabel={t('actions.draw')}>
+      accessibilityLabel={t('actions.draw')}
+      testID="stock">
       <CardBack w={pileDims.w} h={pileDims.h} count={view.stockCount} />
       <Text style={styles.pileLabel}>{t('stock')}</Text>
     </Pressable>
@@ -320,7 +324,8 @@ export function CardTable({
       onPress={() => void act({ type: 'take' })}
       style={[styles.pile, styles.discard, landscape && styles.discardWide, myDraw && pile.length > 0 && styles.glow]}
       accessibilityRole="button"
-      accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
+      accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}
+      testID="pile">
       {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
       <View style={[styles.pileSpread, { height: pileDims.h + 6 }]} onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
         {pile.length === 0 ? <View style={[styles.emptyPile, { width: pileDims.w, height: pileDims.h }]} /> : null}

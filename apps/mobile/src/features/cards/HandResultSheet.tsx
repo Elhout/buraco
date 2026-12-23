@@ -94,6 +94,7 @@ export function HandResultSheet({
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              testID="result-next"
               onPress={view.winner ? onGameOver : onNext}
               style={({ pressed }) => [styles.button, styles.gold, pressed && styles.pressed]}>
               <Text style={[styles.buttonText, styles.goldText]}>{view.winner ? gameOverLabel : t('result.nextHand')}</Text>

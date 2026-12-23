@@ -35,7 +35,7 @@ export function CardsHome() {
       <SectionTitle>{t('rules.title')}</SectionTitle>
       <Card>
         <Stack gap={space.sm}>
-          {(['deck', 'turn', 'melds', 'buraco', 'morto', 'makart', 'points', 'minimum'] as const).map((key) => (
+          {(['deck', 'turn', 'melds', 'buraco', 'morto', 'makart', 'sameCard', 'points', 'minimum'] as const).map((key) => (
             <Text key={key} variant="body">
               {'• '}
               {t(`rules.${key}`)}

@@ -166,6 +166,7 @@ const HandCard = memo(function HandCard({
         accessibilityRole="button"
         accessibilityLabel={`${rankLabel(c.rank)}${SUIT_SYMBOL[c.suit]}`}
         accessibilityState={{ selected }}
+        testID={`card-${id}`}
         style={[styles.slot, { left, top: top - (selected ? 22 : 0) }, moving]}>
         <PlayingCard id={id} selected={selected} />
         {fresh ? <View style={styles.freshDot} /> : null}

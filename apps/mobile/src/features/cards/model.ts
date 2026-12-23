@@ -23,6 +23,7 @@ const MOVE_ERRORS = new Set<string>([
   'keep_two_cards',
   'need_buraco',
   'empty_play',
+  'same_card',
 ] satisfies cards.MoveError[])
 
 /** What the server said went wrong, as a code the table screen can explain. */

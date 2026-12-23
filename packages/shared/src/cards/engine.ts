@@ -46,6 +46,8 @@ export interface HandState {
    * table saw them), used by the computer players. Absent on hands saved before it existed.
    */
   readonly known?: readonly (readonly number[])[]
+  /** The top card of the pile the player on turn took this turn: it may not be thrown back. */
+  readonly takenTop?: number | null
 }
 
 export type Move =
@@ -71,6 +73,7 @@ export type MoveError =
   | 'keep_two_cards'
   | 'need_buraco'
   | 'empty_play'
+  | 'same_card'
 
 export class CardMoveError extends Error {
   constructor(readonly code: MoveError) {
@@ -120,7 +123,7 @@ function draw(s: HandState, seat: Seat): HandState {
     mortos = mortos.map((m, j) => (j === i ? null : m))
   }
   const card = stock[stock.length - 1]!
-  return { ...s, stock: stock.slice(0, -1), mortos, hands: withHand(s, seat, [...s.hands[seat]!, card]), phase: 'play' }
+  return { ...s, stock: stock.slice(0, -1), mortos, hands: withHand(s, seat, [...s.hands[seat]!, card]), phase: 'play', takenTop: null }
 }
 
 function take(s: HandState, seat: Seat): HandState {
@@ -128,7 +131,8 @@ function take(s: HandState, seat: Seat): HandState {
   // Makart: one card in hand and one card on the pile → draw from the stock instead.
   if (s.hands[seat]!.length === 1 && s.discard.length === 1) throw new CardMoveError('makart')
   const known = [0, 1, 2, 3].map((i) => [...(s.known?.[i] ?? []), ...(i === seat ? s.discard : [])])
-  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known }
+  const takenTop = s.discard[s.discard.length - 1] ?? null
+  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known, takenTop }
 }
 
 function play(s: HandState, seat: Seat, plays: readonly Play[]): HandState {
@@ -194,8 +198,11 @@ function discard(s: HandState, seat: Seat, card: number): HandState {
   if (!hand.includes(card)) throw new CardMoveError('not_in_hand')
   // Direct: the last card can never be discarded.
   if (hand.length < 2) throw new CardMoveError('keep_two_cards')
+  // The card just taken from the top of the pile can't be thrown straight back.
+  if (s.takenTop === card) throw new CardMoveError('same_card')
   return {
     ...s,
+    takenTop: null,
     hands: withHand(
       s,
       seat,

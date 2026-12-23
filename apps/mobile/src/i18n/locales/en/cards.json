@@ -47,7 +47,8 @@
     "morto": "Direct: play all your cards without discarding to take a morto. You need a buraco first. You can never discard your last card. A team that goes out again while a morto is still on the table takes that one too; the other team then has none (−100). With no morto left, going out closes the hand.",
     "makart": "Makart: with one card in hand you can't take a discard pile of one card.",
     "points": "Cards: 3 to 7 = 5, 8 to K and the 2 = 10, ace = 15. Closing +100; never taking the morto −100; cards left in hand count against you.",
-    "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20."
+    "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20.",
+    "sameCard": "After taking the pile you can't throw back the card that was on top of it in the same turn."
   },
   "seats": {
     "left": "Left",
@@ -103,7 +104,8 @@
     "one_card": "Drag one card at a time to the pile.",
     "wont_fit": "That card doesn't fit this combination.",
     "no_combination": "These cards can't make a combination together.",
-    "last_card": "Now place your last card too, to go out: everything goes down together."
+    "last_card": "Now place your last card too, to go out: everything goes down together.",
+    "same_card": "You can't throw back the card you just took from the pile."
   },
   "result": {
     "youWin": "You win the game!",
