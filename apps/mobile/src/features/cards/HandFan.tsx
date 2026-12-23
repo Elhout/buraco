@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { SUIT_SYMBOL, fanLayout, rankLabel } from './model'
 import { CARD_SIZE, PlayingCard } from './PlayingCard'
 import { cards as engine } from '@buraco/shared'
@@ -25,26 +26,40 @@ export interface HandFanProps {
   readonly onDragStart: () => void
   /** Registers the fan as a drop target (dragging within your hand rearranges it). */
   readonly fanRef?: (view: ZoneView | null) => void
+  /** A straight row instead of a curved fan (the sideways table). */
+  readonly flat?: boolean
 }
 
 /**
  * Your hand, fanned at the bottom of the table. Tap to select, double-tap to discard, drag onto
  * the table to play (the drop target decides: discard pile, a combination, your side).
  */
-export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDrop, onDragStart, fanRef }: HandFanProps) {
+export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDrop, onDragStart, fanRef, flat = false }: HandFanProps) {
   const [width, setWidth] = useState(0)
   const lastTap = useRef<{ id: number; at: number } | null>(null)
+  // The latest handlers, behind functions that never change, so a card only re-renders when it moves.
+  const latest = useRef({ onTap, onDoubleTap, onDrop, onDragStart })
+  useLayoutEffect(() => {
+    latest.current = { onTap, onDoubleTap, onDrop, onDragStart }
+  })
+  const handlers = useMemo<CardHandlers>(
+    () => ({
+      tap: (id) => {
+        const now = Date.now()
+        if (lastTap.current?.id === id && now - lastTap.current.at < DOUBLE_TAP_MS) {
+          lastTap.current = null
+          latest.current.onDoubleTap(id)
+        } else {
+          lastTap.current = { id, at: now }
+          latest.current.onTap(id)
+        }
+      },
+      drop: (id, x, y) => latest.current.onDrop(id, x, y),
+      dragStart: () => latest.current.onDragStart(),
+    }),
+    [],
+  )
   const { step, rows } = fanLayout(cards.length, Math.max(width, CARD_W), CARD_W)
-  const tap = (id: number): void => {
-    const now = Date.now()
-    if (lastTap.current?.id === id && now - lastTap.current.at < DOUBLE_TAP_MS) {
-      lastTap.current = null
-      onDoubleTap(id)
-    } else {
-      lastTap.current = { id, at: now }
-      onTap(id)
-    }
-  }
   const rowHeight = HAND_ROW_H
   return (
     <View
@@ -57,7 +72,7 @@ export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDro
             row.map((index, i) => {
               const id = cards[index]!
               const n = row.length
-              const spread = Math.min(2.4, 26 / Math.max(n, 1))
+              const spread = flat ? 0 : Math.min(2.4, 26 / Math.max(n, 1))
               const offset = i - (n - 1) / 2
               const left = (width - (CARD_W + step * (n - 1))) / 2 + i * step
               return (
@@ -65,13 +80,11 @@ export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDro
                   key={id}
                   id={id}
                   left={left}
-                  top={HAND_PAD_TOP + r * rowHeight + Math.abs(offset) * Math.abs(offset) * 0.35}
+                  top={HAND_PAD_TOP + r * rowHeight + (flat ? 0 : Math.abs(offset) * Math.abs(offset) * 0.35)}
                   rotate={offset * spread}
                   selected={selected.includes(id)}
                   fresh={fresh.includes(id)}
-                  onTap={tap}
-                  onDrop={onDrop}
-                  onDragStart={onDragStart}
+                  handlers={handlers}
                 />
               )
             }),
@@ -81,16 +94,25 @@ export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDro
   )
 }
 
-function HandCard({
+interface CardHandlers {
+  readonly tap: (id: number) => void
+  readonly drop: (id: number, x: number, y: number) => void
+  readonly dragStart: () => void
+}
+
+/**
+ * One card of the hand. The drag runs on the UI thread (the card follows the finger even while the
+ * app is busy); only the drop is handed to JavaScript. Moving between slots (sorting, drawing,
+ * playing) slides instead of jumping.
+ */
+const HandCard = memo(function HandCard({
   id,
   left,
   top,
   rotate,
   selected,
   fresh,
-  onTap,
-  onDrop,
-  onDragStart,
+  handlers,
 }: {
   id: number
   left: number
@@ -98,50 +120,53 @@ function HandCard({
   rotate: number
   selected: boolean
   fresh: boolean
-  onTap: (id: number) => void
-  onDrop: (id: number, x: number, y: number) => void
-  onDragStart: () => void
+  handlers: CardHandlers
 }) {
   const x = useSharedValue(0)
   const y = useSharedValue(0)
-  const [dragging, setDragging] = useState(false)
+  const lift = useSharedValue(0)
+  const { tap, drop, dragStart } = handlers
   const pan = usePanGesture({
-    runOnJS: true,
     minDistance: 8,
     onActivate: () => {
-      setDragging(true)
-      onDragStart()
+      'worklet'
+      lift.value = withTiming(1, { duration: 90 })
+      scheduleOnRN(dragStart)
     },
     onUpdate: (e) => {
+      'worklet'
       x.value = e.translationX
       y.value = e.translationY
     },
     onDeactivate: (e) => {
-      setDragging(false)
+      'worklet'
+      lift.value = withTiming(0, { duration: 140 })
       x.value = withTiming(0, { duration: 160 })
       y.value = withTiming(0, { duration: 160 })
-      if (!e.canceled) onDrop(id, e.absoluteX, e.absoluteY)
+      if (!e.canceled) scheduleOnRN(drop, id, e.absoluteX, e.absoluteY)
     },
   })
-  const tap = useTapGesture({ runOnJS: true, maxDuration: 400, onActivate: () => onTap(id) })
-  const gesture = useCompetingGestures(pan, tap)
-  const lifted = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }))
+  const tapGesture = useTapGesture({ runOnJS: true, maxDuration: 400, onActivate: () => tap(id) })
+  const gesture = useCompetingGestures(pan, tapGesture)
+  const moving = useAnimatedStyle(() => ({
+    zIndex: lift.value > 0 ? 100 : 0,
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value },
+      { rotate: `${rotate * (1 - lift.value)}deg` },
+      { scale: 1 + 0.08 * lift.value },
+    ],
+  }))
+  const c = engine.cardOf(id)
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View
+        layout={SLIDE}
+        entering={FadeIn.duration(180)}
         accessibilityRole="button"
-        accessibilityLabel={`${rankLabel(engine.cardOf(id).rank)}${SUIT_SYMBOL[engine.cardOf(id).suit]}`}
+        accessibilityLabel={`${rankLabel(c.rank)}${SUIT_SYMBOL[c.suit]}`}
         accessibilityState={{ selected }}
-        style={[
-          styles.slot,
-          {
-            left,
-            top: top - (selected ? 14 : fresh ? 10 : 0),
-            zIndex: dragging ? 100 : undefined,
-            transform: [{ rotate: `${dragging ? 0 : rotate}deg` }],
-          },
-          lifted,
-        ]}>
+        style={[styles.slot, { left, top: top - (selected ? 14 : fresh ? 10 : 0) }, moving]}>
         <PlayingCard id={id} selected={selected} />
         {fresh && !selected ? (
           <View style={styles.fresh}>
@@ -151,7 +176,9 @@ function HandCard({
       </Animated.View>
     </GestureDetector>
   )
-}
+})
+
+const SLIDE = LinearTransition.duration(180)
 
 const styles = StyleSheet.create({
   fan: { width: '100%' },

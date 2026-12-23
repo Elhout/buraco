@@ -3,6 +3,7 @@ import { cards } from '@buraco/shared'
 import * as Haptics from 'expo-haptics'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated'
 import { I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
@@ -229,7 +230,9 @@ export function CardTable({
       : last && !over
         ? lastMoveText(t, last, seatName(last.seat))
         : null
-  const spread = pileSpread(view.discard.length, pileWidth, CARD_SIZE.pile.w)
+  // Sideways the pile strip is wide but short: slightly smaller cards, all of them visible.
+  const pileDims = landscape ? { w: 50, h: 70 } : CARD_SIZE.pile
+  const spread = pileSpread(view.discard.length, pileWidth, pileDims.w)
   const pile = spread.shown > 0 ? view.discard.slice(-spread.shown) : []
   const sideLabel = (key: 'table.us' | 'table.them', team: cards.CardTeam): string =>
     view.mortoTaken[team] ? `${t(key, { team })} · ${t('mortoTakenTag')}` : t(key, { team })
@@ -247,40 +250,50 @@ export function CardTable({
     )
   }
 
+  const stockEl = (
+    <Pressable
+      disabled={!myDraw || busy}
+      onPress={() => void act({ type: 'draw' })}
+      style={[styles.pile, myDraw && styles.glow]}
+      accessibilityRole="button"
+      accessibilityLabel={t('actions.draw')}>
+      <CardBack w={pileDims.w} h={pileDims.h} count={view.stockCount} />
+      <Text style={styles.pileLabel}>{t('stock')}</Text>
+    </Pressable>
+  )
+  const discardEl = (
+    <Pressable
+      ref={zoneRef('discard')}
+      collapsable={false}
+      disabled={!myDraw || pile.length === 0 || busy}
+      onPress={() => void act({ type: 'take' })}
+      style={[styles.pile, styles.discard, landscape && styles.discardWide, myDraw && pile.length > 0 && styles.glow]}
+      accessibilityRole="button"
+      accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
+      {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
+      <View style={[styles.pileSpread, { height: pileDims.h + 6 }]} onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
+        {pile.length === 0 ? <View style={[styles.emptyPile, { width: pileDims.w, height: pileDims.h }]} /> : null}
+        {pile.map((id, i) => {
+          const j = pileJitter(id)
+          const left = (pileWidth - (pileDims.w + spread.step * (pile.length - 1))) / 2 + i * spread.step
+          return (
+            <Animated.View
+              key={id}
+              entering={FadeIn.duration(160)}
+              layout={LinearTransition.duration(160)}
+              style={{ position: 'absolute', left, top: 3 + j.dy, transform: [{ rotate: `${j.rotate}deg` }] }}>
+              <PlayingCard id={id} dims={pileDims} />
+            </Animated.View>
+          )
+        })}
+      </View>
+      <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
+    </Pressable>
+  )
   const piles = (
-    <View style={[styles.piles, landscape && styles.pilesWide]}>
-      <Pressable
-        disabled={!myDraw || busy}
-        onPress={() => void act({ type: 'draw' })}
-        style={styles.pile}
-        accessibilityRole="button"
-        accessibilityLabel={t('actions.draw')}>
-        <CardBack w={CARD_SIZE.pile.w} h={CARD_SIZE.pile.h} count={view.stockCount} />
-        <Text style={styles.pileLabel}>{t('stock')}</Text>
-      </Pressable>
-      <Pressable
-        ref={zoneRef('discard')}
-        collapsable={false}
-        disabled={!myDraw || pile.length === 0 || busy}
-        onPress={() => void act({ type: 'take' })}
-        style={[styles.pile, styles.discard, myDraw && pile.length > 0 && styles.glow]}
-        accessibilityRole="button"
-        accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}>
-        {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
-        <View style={[styles.pileSpread, { height: CARD_SIZE.pile.h + 6 }]} onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
-          {pile.length === 0 ? <View style={styles.emptyPile} /> : null}
-          {pile.map((id, i) => {
-            const j = pileJitter(id)
-            const left = (pileWidth - (CARD_SIZE.pile.w + spread.step * (pile.length - 1))) / 2 + i * spread.step
-            return (
-              <View key={id} style={{ position: 'absolute', left, top: 3 + j.dy, transform: [{ rotate: `${j.rotate}deg` }] }}>
-                <PlayingCard id={id} size="pile" />
-              </View>
-            )
-          })}
-        </View>
-        <Text style={styles.pileLabel}>{t('discard', { n: formatNumber(view.discard.length) })}</Text>
-      </Pressable>
+    <View style={styles.piles}>
+      {stockEl}
+      {discardEl}
     </View>
   )
   // Each side's share of the table grows with its cards on it, so the busier side gets more room.
@@ -346,6 +359,7 @@ export function CardTable({
       onDrop={drop}
       onDragStart={measure}
       fanRef={zoneRef('hand')}
+      flat={landscape}
     />
   )
   const actionsEl = (
@@ -395,6 +409,79 @@ export function CardTable({
     )
   }
 
+  const sheetEl =
+    over && dismissed !== view.handNo ? (
+      <HandResultSheet
+        view={view}
+        myTeam={myTeam}
+        onNext={onNextHand}
+        onGameOver={onGameOver}
+        gameOverLabel={gameOverLabel}
+        onClose={() => setDismissed(view.handNo)}
+      />
+    ) : null
+
+  if (landscape) {
+    // Sideways, laid out like a card table: the side players at the edges, your partner across
+    // the top, our combinations and theirs filling the middle, the stock and the open pile in a
+    // strip above your hand, and the hand running off the bottom edge.
+    return (
+      <View style={styles.root}>
+        <SafeAreaView style={styles.safeWide} edges={['left', 'right']}>
+          <View style={styles.edge}>{seat(1, true)}</View>
+          <View style={styles.wideMain}>
+            <View style={styles.wideTop}>
+              <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>
+                <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={20} color={ON_FELT} />
+              </Pressable>
+              <View style={styles.wideTopMiddle}>{seat(2)}</View>
+              <View style={[styles.scorePill, styles.scorePillWide]}>
+                <Text style={[styles.scoreSmall, styles.us]}>
+                  {myTeam} {formatNumber(view.totals[myTeam])}
+                </Text>
+                <Text style={styles.scoreSep}>·</Text>
+                <Text style={styles.scoreSmall}>
+                  {theirTeam} {formatNumber(view.totals[theirTeam])}
+                </Text>
+              </View>
+              {deadline && !over ? <TurnTimer deadline={deadline} onTimeout={onTimeout} /> : null}
+              {onEnd ? (
+                <Pressable
+                  onPress={onEnd}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('online.end')}
+                  style={styles.iconButton}>
+                  <Ionicons name="flag-outline" size={18} color={ON_FELT} />
+                </Pressable>
+              ) : null}
+            </View>
+            {notice}
+            <View style={styles.wideMelds}>
+              <View style={[styles.half, styles.halfPanel]}>{usMelds}</View>
+              <View style={[styles.half, styles.halfPanel]}>{themMelds}</View>
+            </View>
+            <View style={styles.wideStrip}>
+              {stockEl}
+              {discardEl}
+              <View style={styles.wideInfo}>
+                {statusEl}
+                <View style={styles.wideControls}>
+                  {sortEl}
+                  {actionsEl}
+                </View>
+              </View>
+            </View>
+            {/* The hand runs off the bottom edge, like cards held low: the corners are what you read. */}
+            <View style={styles.wideHand}>{handEl}</View>
+          </View>
+          <View style={styles.edge}>{seat(3, true)}</View>
+        </SafeAreaView>
+        {sheetEl}
+      </View>
+    )
+  }
+
   return (
     <View style={styles.root}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -402,7 +489,7 @@ export function CardTable({
           <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>
             <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={22} color={ON_FELT} />
           </Pressable>
-          <View style={[styles.scorePill, landscape && styles.scorePillWide]}>
+          <View style={styles.scorePill}>
             <Text style={[styles.score, styles.us]}>
               {t('table.us', { team: myTeam })} {formatNumber(view.totals[myTeam])}
             </Text>
@@ -411,13 +498,6 @@ export function CardTable({
               {t('table.them', { team: theirTeam })} {formatNumber(view.totals[theirTeam])}
             </Text>
           </View>
-          {landscape ? (
-            // Sideways, the status and the sort buttons share the top bar, so the table keeps its height.
-            <>
-              <View style={styles.wideStatus}>{statusEl}</View>
-              {sortEl}
-            </>
-          ) : null}
           {deadline && !over ? (
             <TurnTimer deadline={deadline} onTimeout={onTimeout} />
           ) : (
@@ -435,57 +515,28 @@ export function CardTable({
           ) : null}
         </View>
         {notice}
-        {landscape ? (
-          // Sideways (how card tables are played): our combinations and theirs side by side, the
-          // stock and pile between them, the other players at the edges, your hand along the bottom.
-          <View style={styles.body}>
-            <View style={[styles.table, styles.tableWide]}>
-              <View style={styles.edgeSeat}>{seat(1, true)}</View>
-              <View style={styles.half}>{usMelds}</View>
-              <View style={[styles.centerColumn, { width: Math.round(Math.min(200, Math.max(150, window.width * 0.22))) }]}>
-                <View style={styles.centerSeat}>{seat(2)}</View>
-                {piles}
-                {actionsEl}
-              </View>
-              <View style={styles.half}>{themMelds}</View>
-              <View style={styles.edgeSeat}>{seat(3, true)}</View>
+        <View style={styles.body}>
+          <View style={styles.table}>
+            {/* The other three players in one slim row, so the combinations get the table. */}
+            <View style={styles.seatStrip}>
+              {seat(1)}
+              {seat(2)}
+              {seat(3)}
             </View>
-            {/* Like a real table, the hand runs off the bottom edge: the corners are what you read. */}
-            <View style={styles.wideHand}>{handEl}</View>
+            {themMelds}
+            <View style={styles.middle}>{piles}</View>
+            {usMelds}
           </View>
-        ) : (
-          <View style={styles.body}>
-            <View style={styles.table}>
-              {/* The other three players in one slim row, so the combinations get the table. */}
-              <View style={styles.seatStrip}>
-                {seat(1)}
-                {seat(2)}
-                {seat(3)}
-              </View>
-              {themMelds}
-              <View style={styles.middle}>{piles}</View>
-              {usMelds}
-            </View>
-            {statusEl}
-            <View style={styles.handHead}>
-              <Text style={styles.handLabel}>{t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}</Text>
-              {sortEl}
-            </View>
-            {handEl}
-            {actionsEl}
+          {statusEl}
+          <View style={styles.handHead}>
+            <Text style={styles.handLabel}>{t('yourHand', { count: myHand.length, n: formatNumber(myHand.length) })}</Text>
+            {sortEl}
           </View>
-        )}
+          {handEl}
+          {actionsEl}
+        </View>
       </SafeAreaView>
-      {over && dismissed !== view.handNo ? (
-        <HandResultSheet
-          view={view}
-          myTeam={myTeam}
-          onNext={onNextHand}
-          onGameOver={onGameOver}
-          gameOverLabel={gameOverLabel}
-          onClose={() => setDismissed(view.handNo)}
-        />
-      ) : null}
+      {sheetEl}
     </View>
   )
 }
@@ -587,15 +638,22 @@ const styles = StyleSheet.create({
   scoreSep: { color: ON_FELT_MUTED },
   handNo: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12 },
   body: { flex: 1 },
-  tableWide: { flexDirection: 'row', paddingHorizontal: 2, gap: 2 },
-  edgeSeat: { width: 58, justifyContent: 'center', alignItems: 'center' },
   half: { flex: 1 },
-  centerColumn: { justifyContent: 'center', gap: 6, alignItems: 'stretch' },
-  centerSeat: { alignItems: 'center', flexShrink: 0 },
-  wideHand: { marginBottom: -28 },
-  wideStatus: { flex: 1, minWidth: 0 },
+  safeWide: { flex: 1, flexDirection: 'row' },
+  edge: { width: 62, justifyContent: 'center', alignItems: 'center' },
+  wideMain: { flex: 1 },
+  wideTop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40 },
+  wideTopMiddle: { flex: 1, alignItems: 'center' },
+  wideMelds: { flex: 1, flexDirection: 'row', gap: 6 },
+  halfPanel: { backgroundColor: 'rgba(0,0,0,0.10)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
+  wideStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 },
+  discardWide: { backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 10, paddingHorizontal: 6 },
+  wideInfo: { width: 210, gap: 2 },
+  wideControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' },
+  scoreSmall: { color: ON_FELT, fontFamily: font.score, fontSize: 14 },
+  // Cards held low: the bottom of the hand runs off the screen, the corners stay in view.
+  wideHand: { marginBottom: -34, marginTop: -4 },
   scorePillWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
-  pilesWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignItems: 'center', paddingVertical: 6, marginHorizontal: 0 },
   table: {
     flex: 1,
     backgroundColor: FELT,

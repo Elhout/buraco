@@ -211,12 +211,18 @@ export function meldFit(
     const reveal = Math.max(floor, Math.round((dir === 'down' ? h * 0.27 : w * 0.34) * tight))
     return { w, h, reveal, dir }
   }
-  for (let s = 1.5; s >= 0.6; s -= 0.05) {
-    for (const dir of ['down', 'across'] as const) {
+  // Columns running down (like a real table) unless cards laid across would be clearly bigger.
+  const best = (dir: MeldDir): MeldFit | null => {
+    for (let s = 1.5; s >= 0.6; s -= 0.05) {
       const f = at(s, dir)
       if (fits(f)) return f
     }
+    return null
   }
+  const down = best('down')
+  const across = best('across')
+  if (down && (!across || across.w < down.w * 1.25)) return down
+  if (across) return across
   // Still too many: overlap tighter, then smaller still. Past that the area scrolls.
   for (const s of [0.6, 0.5, 0.45]) {
     for (let tight = 0.8; tight >= 0.4; tight -= 0.05) {
