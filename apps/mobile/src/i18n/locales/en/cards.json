@@ -102,7 +102,8 @@
     "not_full": "All four seats must be taken to start.",
     "one_card": "Drag one card at a time to the pile.",
     "wont_fit": "That card doesn't fit this combination.",
-    "no_combination": "These cards can't make a combination together."
+    "no_combination": "These cards can't make a combination together.",
+    "last_card": "Now place your last card too, to go out: everything goes down together."
   },
   "result": {
     "youWin": "You win the game!",

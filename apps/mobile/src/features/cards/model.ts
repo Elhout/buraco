@@ -8,7 +8,7 @@ export type Seat = cards.Seat
 export type CardTeam = cards.CardTeam
 
 /** What a move can come back with: null when it was played, else why not. */
-export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | 'one_card' | 'wont_fit' | 'no_combination' | null
+export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | 'one_card' | 'wont_fit' | 'no_combination' | 'last_card' | null
 
 const MOVE_ERRORS = new Set<string>([
   'hand_over',
@@ -185,26 +185,7 @@ export function fanSlot(count: number, width: number, cardWidth: number, rowHeig
 export interface MeldBox {
   readonly n: number
   readonly tag: boolean
-  /** How many of its cards are squeezed to a sliver (see `squeezed`). */
-  readonly thin?: number
 }
-
-/**
- * Which cards of a long combination (six or more) can be squeezed to a thin sliver: those in the
- * middle, which follow from the ends (a run is consecutive, a set one rank). The first two, the
- * last two and any 2 keep their corner showing. In display order; one flag per card.
- */
-export function squeezed(ids: readonly number[]): boolean[] {
-  const n = ids.length
-  return ids.map((id, k) => n >= 6 && k >= 2 && k <= n - 3 && cards.cardOf(id).rank !== cards.WILD_RANK)
-}
-
-/** The sliver a squeezed card shows. */
-export const thinStep = (reveal: number): number => Math.max(3, Math.round(reveal * 0.25))
-
-/** How far a combination's cards spread past the first one. */
-export const meldSpread = (n: number, thin: number, reveal: number): number =>
-  n <= 1 ? 0 : reveal * (n - 1 - thin) + thinStep(reveal) * thin
 
 /** How a combination's cards overlap: stacked downward (top corners show) or across (left corners show). */
 export type MeldDir = 'down' | 'across'
@@ -237,7 +218,7 @@ export function meldFit(
     let rowH = 0
     let total = 0
     for (const b of boxes) {
-      const spread = meldSpread(b.n, b.thin ?? 0, f.reveal)
+      const spread = f.reveal * (b.n - 1)
       const bw = (f.dir === 'across' ? f.w + spread : f.w) + FRAME
       const bh = (f.dir === 'down' ? f.h + spread : f.h) + FRAME + (b.tag ? TAG : 0)
       if (bw > width) return false
@@ -255,8 +236,9 @@ export function meldFit(
   const at = (s: number, dir: MeldDir, tight = 1, floor = 6): MeldFit => {
     const w = Math.round(base.w * s)
     const h = Math.round(base.h * s)
-    // Enough of each covered card to read its corner (rank and suit): about a fifth of the height.
-    const reveal = Math.max(floor, Math.round((dir === 'down' ? h * 0.22 : w * 0.3) * tight))
+    // Enough of each covered card to read it: stacked downward, a one-line label (rank and suit in
+    // the suit's colour) sits on each covered card, so a strip of about a seventh of the height does.
+    const reveal = Math.max(floor, Math.round((dir === 'down' ? Math.max(12, h * 0.15) : w * 0.3) * tight))
     return { w, h, reveal, dir }
   }
   // Columns running down, as on a real table; laid across only when columns cannot fit.

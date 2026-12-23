@@ -192,6 +192,15 @@ export function CardTable({
     setStaged(next)
     // Every valid combination goes down at once (no extra button); unfinished ones wait for more cards.
     const ready = next.filter((p) => stagedPlayValid(view.melds, p))
+    // A play may never leave just one card: wait for the last card too (going out over several
+    // combinations, e.g. a 2 on each of two), then lay everything down together.
+    const leftAfter = myHand.length - ready.reduce((n, p) => n + p.cards.length, 0)
+    if (ready.length > 0 && leftAfter === 1) {
+      setStaged(next)
+      setError('last_card')
+      void Haptics.selectionAsync()
+      return
+    }
     if (ready.length > 0) {
       void act(
         { type: 'play', plays: ready },

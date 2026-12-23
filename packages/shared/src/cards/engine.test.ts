@@ -280,3 +280,34 @@ describe('cards seen taken from the pile', () => {
     expect(played.known?.[0]).toEqual([])
   })
 })
+
+describe('going out with a 2 on each of two combinations', () => {
+  it('closes when both 2s go down in one move, and refuses either alone', () => {
+    const hearts = [3, 4, 5, 6, 7, 8, 9, 10].map((r) => c(r, 'H'))
+    const kings = [c(13, 'S'), c(13, 'C'), c(13, 'D'), c(13, 'H')]
+    const s = table({
+      hands: [
+        [c(2, 'H'), c(2, 'C')],
+        [c(5, 'C'), c(6, 'C')],
+        [c(7, 'C'), c(8, 'C')],
+        [c(9, 'C'), c(10, 'C')],
+      ],
+      melds: [
+        { id: 1, team: 'A', kind: 'run', cards: hearts, dirtyLocked: false },
+        { id: 2, team: 'A', kind: 'set', cards: kings, dirtyLocked: false },
+      ],
+      mortos: [null, null],
+      mortoTaken: { A: true, B: false },
+    })
+    fails(s, 0, { type: 'play', plays: [{ meld: 1, cards: [c(2, 'H')] }] })
+    const out = applyMove(s, 0, {
+      type: 'play',
+      plays: [
+        { meld: 1, cards: [c(2, 'H')] },
+        { meld: 2, cards: [c(2, 'C')] },
+      ],
+    })
+    expect(out.phase).toBe('over')
+    expect(out.end?.reason).toBe('closed')
+  })
+})

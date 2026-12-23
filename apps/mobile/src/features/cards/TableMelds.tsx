@@ -10,9 +10,9 @@ import {
   type MeldFit,
   displayOrder,
   meldFit,
-  squeezed,
+  SUIT_SYMBOL,
+  rankLabel,
   stagedPlayValid,
-  thinStep,
 } from './model'
 import { CARD_SIZE, PlayingCard } from './PlayingCard'
 
@@ -58,15 +58,9 @@ export function TableMelds({
   const empty = melds.length === 0 && !plan.some((p) => p.meld === 'new')
   // Shrink cards (then the overlap) so every combination shows without scrolling.
   const [area, setArea] = useState({ w: 0, h: 0 })
-  const thinOf = (ids: readonly number[], kind: cards.MeldKind): number => squeezed(displayOrder(ids, kind)).filter(Boolean).length
   const boxes = [
-    ...melds.map((m) => {
-      const ids = [...m.cards, ...(plan.find((p) => p.meld === m.id)?.cards ?? [])]
-      return { n: ids.length, tag: cards.isBuraco(m), thin: thinOf(ids, m.kind) }
-    }),
-    ...plan
-      .filter((p) => p.meld === 'new')
-      .map((p) => ({ n: p.cards.length, tag: false, thin: thinOf(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set') })),
+    ...melds.map((m) => ({ n: m.cards.length + (plan.find((p) => p.meld === m.id)?.cards.length ?? 0), tag: cards.isBuraco(m) })),
+    ...plan.filter((p) => p.meld === 'new').map((p) => ({ n: p.cards.length, tag: false })),
   ]
   const fit: MeldFit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE, { gap: 3, frame: 5 }) : { ...BASE, reveal: 18, dir: 'down' }
   return (
@@ -133,27 +127,52 @@ export function TableMelds({
 function MeldCards({ ids, fit }: { ids: readonly number[]; fit: MeldFit }) {
   const down = fit.dir === 'down'
   const order = down ? [...ids].reverse() : ids
-  // Each card sits past the one before by its corner, or by a sliver in the middle of a long one.
-  const thin = squeezed(order)
-  const offsets: number[] = []
-  let at = 0
-  for (let i = 0; i < order.length; i++) {
-    offsets.push(at)
-    at += thin[i] ? thinStep(fit.reveal) : fit.reveal
-  }
-  const spread = offsets[offsets.length - 1] ?? 0
+  const spread = fit.reveal * (ids.length - 1)
+  const labelSize = Math.max(9, Math.min(15, fit.reveal - 2))
   return (
     <View style={{ width: down ? fit.w : fit.w + spread, height: down ? fit.h + spread : fit.h }}>
-      {order.map((id, i) => (
-        <View key={id} style={[styles.card, down ? { top: offsets[i] } : { start: offsets[i], top: 0 }, { zIndex: i }]}>
-          <PlayingCard id={id} dims={fit} />
-        </View>
-      ))}
+      {order.map((id, i) => {
+        const c = cards.cardOf(id)
+        const covered = down && i < order.length - 1
+        return (
+          <View key={id} style={[styles.card, down ? { top: i * fit.reveal } : { start: i * fit.reveal, top: 0 }, { zIndex: i }]}>
+            <PlayingCard id={id} dims={fit} />
+            {covered ? (
+              // A covered card's strip says plainly what it is: rank and suit, in the suit's colour.
+              <View style={[styles.strip, { height: fit.reveal, borderTopLeftRadius: fit.w * 0.07, borderTopRightRadius: fit.w * 0.07 }]}>
+                <Text
+                  style={[
+                    styles.stripText,
+                    { fontSize: labelSize, lineHeight: fit.reveal, color: c.suit === 'H' || c.suit === 'D' ? RED : BLACK },
+                  ]}
+                  numberOfLines={1}>
+                  {rankLabel(c.rank)}
+                  {SUIT_SYMBOL[c.suit]}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )
+      })}
     </View>
   )
 }
 
+const RED = '#C8102E'
+const BLACK = '#161616'
+
 const styles = StyleSheet.create({
+  strip: {
+    position: 'absolute',
+    top: 0,
+    start: 0,
+    end: 0,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0,0,0,0.25)',
+    paddingHorizontal: 3,
+  },
+  stripText: { fontFamily: font.semibold, includeFontPadding: false },
   side: { flex: 1, paddingHorizontal: 8, paddingVertical: 4, minHeight: 70 },
   label: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11, marginBottom: 2 },
   scroll: { flex: 1 },
