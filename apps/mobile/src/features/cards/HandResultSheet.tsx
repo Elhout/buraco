@@ -1,9 +1,9 @@
 import { cards } from '@buraco/shared'
 import { useTranslation } from 'react-i18next'
-import { StyleSheet, View } from 'react-native'
-import { Button, Sheet, Stack, Text } from '@/components/ui'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated'
 import { formatNumber, formatSigned } from '@/lib/format'
-import { color, space, teamColor } from '@/theme/tokens'
+import { font } from '@/theme/tokens'
 
 type Row = 'melded' | 'buracos' | 'closing' | 'noMorto' | 'inHand' | 'minimum'
 
@@ -43,63 +43,109 @@ export function HandResultSheet({
     : r.end.reason === 'closed'
       ? t(r.end.team === myTeam ? 'result.weClosed' : 'result.theyClosed')
       : t('result.stockOut')
+  // Shown over the table (dimmed behind), in the table's colours, so the end of a hand feels part
+  // of the game: it fades in, and "Look at the table" closes it to see how the hand ended.
   return (
-    <Sheet visible onClose={onClose} title={title}>
-      <Stack gap={space.md}>
-        {r.end.reason === 'buraco_of_twos' ? <Text variant="body">{t('result.twos')}</Text> : null}
-        <View style={styles.row}>
-          <View style={styles.label} />
-          {teams.map((team, i) => (
-            <Text key={team} variant="label" tone={teamColor(team)} style={styles.cell}>
-              {t(i === 0 ? 'table.us' : 'table.them', { team })}
-            </Text>
-          ))}
-        </View>
-        {rows.map((row) => (
-          <View key={row} style={styles.row}>
-            <Text variant="body" tone={color.inkMuted} style={styles.label}>
-              {t(`result.${row}`)}
-            </Text>
-            {teams.map((team) => (
-              <Text key={team} variant="body" style={styles.cell}>
-                {formatSigned(value[row](team))}
+    <Animated.View entering={FadeIn.duration(220)} style={styles.backdrop}>
+      <Animated.View entering={ZoomIn.duration(240)} style={styles.panel}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <Text style={[styles.title, view.winner && styles.titleWin]}>{title}</Text>
+          {r.end.reason === 'buraco_of_twos' ? <Text style={styles.note}>{t('result.twos')}</Text> : null}
+          <View style={styles.row}>
+            <View style={styles.label} />
+            {teams.map((team, i) => (
+              <Text key={team} style={[styles.head, { color: TEAM_TINT[team] }]}>
+                {t(i === 0 ? 'table.us' : 'table.them', { team })}
               </Text>
             ))}
           </View>
-        ))}
-        <View style={[styles.row, styles.rule]}>
-          <Text variant="bodyStrong" style={styles.label}>
-            {t('result.hand')}
-          </Text>
-          {teams.map((team) => (
-            <Text key={team} variant="bodyStrong" style={styles.cell}>
-              {formatSigned(handTotal(team))}
-            </Text>
+          {rows.map((row) => (
+            <View key={row} style={styles.row}>
+              <Text style={styles.label}>{t(`result.${row}`)}</Text>
+              {teams.map((team) => (
+                <Text key={team} style={[styles.cell, value[row](team) < 0 && styles.minus]}>
+                  {formatSigned(value[row](team))}
+                </Text>
+              ))}
+            </View>
           ))}
-        </View>
-        <View style={styles.row}>
-          <Text variant="bodyStrong" style={styles.label}>
-            {t('result.total')}
-          </Text>
-          {teams.map((team) => (
-            <Text key={team} variant="scoreSm" tone={teamColor(team)} style={styles.cell}>
-              {formatNumber(view.totals[team])}
-            </Text>
-          ))}
-        </View>
-        {view.winner ? (
-          <Button label={gameOverLabel} size="lg" block onPress={onGameOver} />
-        ) : (
-          <Button label={t('result.nextHand')} size="lg" block onPress={onNext} />
-        )}
-      </Stack>
-    </Sheet>
+          <View style={[styles.row, styles.rule]}>
+            <Text style={[styles.label, styles.strong]}>{t('result.hand')}</Text>
+            {teams.map((team) => (
+              <Text key={team} style={[styles.cell, styles.strong]}>
+                {formatSigned(handTotal(team))}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.row}>
+            <Text style={[styles.label, styles.strong]}>{t('result.total')}</Text>
+            {teams.map((team) => (
+              <Text key={team} style={[styles.total, { color: TEAM_TINT[team] }]}>
+                {formatNumber(view.totals[team])}
+              </Text>
+            ))}
+          </View>
+          <View style={styles.buttons}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onClose}
+              style={({ pressed }) => [styles.button, styles.light, pressed && styles.pressed]}>
+              <Text style={styles.buttonText}>{t('result.seeTable')}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={view.winner ? onGameOver : onNext}
+              style={({ pressed }) => [styles.button, styles.gold, pressed && styles.pressed]}>
+              <Text style={[styles.buttonText, styles.goldText]}>{view.winner ? gameOverLabel : t('result.nextHand')}</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </Animated.View>
+    </Animated.View>
   )
 }
 
+const TEAM_TINT: Readonly<Record<cards.CardTeam, string>> = { A: '#F2A27A', B: '#9DC1EC' }
+const ON = '#F4EFE2'
+
 const styles = StyleSheet.create({
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    start: 0,
+    end: 0,
+    backgroundColor: 'rgba(6,20,13,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+  },
+  panel: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '100%',
+    backgroundColor: '#1B4A34',
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: 'rgba(242,201,76,0.55)',
+  },
+  content: { padding: 16, gap: 6 },
+  title: { color: ON, fontFamily: font.semibold, fontSize: 18, textAlign: 'center', marginBottom: 4 },
+  titleWin: { color: '#F2C94C', fontSize: 22 },
+  note: { color: ON, fontFamily: font.regular, fontSize: 13, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  label: { flex: 1 },
-  cell: { width: 80, textAlign: 'center' },
-  rule: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.sm },
+  label: { flex: 1, color: 'rgba(244,239,226,0.72)', fontFamily: font.regular, fontSize: 13 },
+  head: { width: 84, textAlign: 'center', fontFamily: font.semibold, fontSize: 12 },
+  cell: { width: 84, textAlign: 'center', color: ON, fontFamily: font.medium, fontSize: 13 },
+  minus: { color: '#FFB4A9' },
+  strong: { color: ON, fontFamily: font.semibold },
+  total: { width: 84, textAlign: 'center', fontFamily: font.score, fontSize: 22 },
+  rule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)', paddingTop: 6, marginTop: 2 },
+  buttons: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  button: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 999 },
+  light: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  gold: { backgroundColor: '#F2C94C' },
+  pressed: { opacity: 0.8 },
+  buttonText: { color: ON, fontFamily: font.semibold, fontSize: 14 },
+  goldText: { color: '#1E1A10' },
 })

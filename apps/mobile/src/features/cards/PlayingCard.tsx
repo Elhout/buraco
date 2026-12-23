@@ -85,9 +85,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderWidth: 2.5,
+    // One clear mark for a chosen card: a solid gold frame (no tint over the face).
+    borderWidth: 3,
     borderColor: '#F2C94C',
-    backgroundColor: 'rgba(242,201,76,0.12)',
   },
   countWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   countBadge: { backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },

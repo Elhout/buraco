@@ -474,6 +474,7 @@ export function CardTable({
                 team={cards.teamOfSeat(partner)}
               />
             </View>
+            <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
             {scoreBox(myTeam)}
             {scoreBox(theirTeam)}
             {onEnd ? (

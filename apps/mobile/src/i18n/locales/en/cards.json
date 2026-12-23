@@ -118,7 +118,8 @@
     "hand": "This hand",
     "total": "Total",
     "nextHand": "Next hand",
-    "playAgain": "Play again"
+    "playAgain": "Play again",
+    "seeTable": "Look at the table"
   },
   "practiceSeats": {
     "0": "You",

@@ -58,50 +58,53 @@ export function TableMelds({
       <Text style={styles.label}>{label}</Text>
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.wrap}
+        contentContainerStyle={styles.fill}
         showsVerticalScrollIndicator={false}
         onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {empty ? <Text style={styles.empty}>{t(zoneRef ? 'table.dropHere' : 'table.noMelds')}</Text> : null}
-        {melds.map((m) => {
-          const adding = plan.find((p) => p.meld === m.id)
-          const shown = adding ? [...m.cards, ...adding.cards] : m.cards
-          const buraco = cards.isBuraco(m)
-          return (
-            <Pressable
-              key={m.id}
-              ref={zoneRef?.(`meld:${m.id}`)}
-              collapsable={false}
-              disabled={!onAddTo}
-              onPress={() => onAddTo?.(m.id)}
-              accessibilityLabel={onAddTo ? t('table.addHere') : undefined}
-              style={[
-                styles.meld,
-                adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
-                buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
-              ]}>
-              <MeldCards ids={displayOrder(shown, m.kind)} fit={fit} />
-              {buraco ? (
-                // Never wider than the combination, so the fitting math holds.
-                <Text style={[styles.tag, { maxWidth: fit.dir === 'down' ? fit.w : undefined }]} numberOfLines={1}>
-                  {t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}
-                </Text>
-              ) : null}
-            </Pressable>
-          )
-        })}
-        {plan.map((p, i) =>
-          p.meld === 'new' ? (
-            <Pressable
-              key={`plan${i}`}
-              ref={zoneRef?.(`planned:${i}`)}
-              collapsable={false}
-              disabled={!onAddTo}
-              onPress={() => onAddTo?.({ planned: i })}
-              style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
-              <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set')} fit={fit} />
-            </Pressable>
-          ) : null,
-        )}
+        {/* Anywhere on your side (not on a combination) lays the selected cards down as a new one. */}
+        <Pressable style={[styles.wrap, { minHeight: area.h }]} disabled={!onNew} onPress={onNew}>
+          {empty ? <Text style={styles.empty}>{t(zoneRef ? 'table.dropHere' : 'table.noMelds')}</Text> : null}
+          {melds.map((m) => {
+            const adding = plan.find((p) => p.meld === m.id)
+            const shown = adding ? [...m.cards, ...adding.cards] : m.cards
+            const buraco = cards.isBuraco(m)
+            return (
+              <Pressable
+                key={m.id}
+                ref={zoneRef?.(`meld:${m.id}`)}
+                collapsable={false}
+                disabled={!onAddTo}
+                onPress={() => onAddTo?.(m.id)}
+                accessibilityLabel={onAddTo ? t('table.addHere') : undefined}
+                style={[
+                  styles.meld,
+                  adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
+                  buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
+                ]}>
+                <MeldCards ids={displayOrder(shown, m.kind)} fit={fit} />
+                {buraco ? (
+                  // Never wider than the combination, so the fitting math holds.
+                  <Text style={[styles.tag, { maxWidth: fit.dir === 'down' ? fit.w : undefined }]} numberOfLines={1}>
+                    {t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}
+                  </Text>
+                ) : null}
+              </Pressable>
+            )
+          })}
+          {plan.map((p, i) =>
+            p.meld === 'new' ? (
+              <Pressable
+                key={`plan${i}`}
+                ref={zoneRef?.(`planned:${i}`)}
+                collapsable={false}
+                disabled={!onAddTo}
+                onPress={() => onAddTo?.({ planned: i })}
+                style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
+                <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set')} fit={fit} />
+              </Pressable>
+            ) : null,
+          )}
+        </Pressable>
       </ScrollView>
     </Pressable>
   )
@@ -130,11 +133,14 @@ const styles = StyleSheet.create({
   side: { flex: 1, paddingHorizontal: 8, paddingVertical: 4, minHeight: 70 },
   label: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11, marginBottom: 2 },
   scroll: { flex: 1 },
+  fill: { flexGrow: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'flex-start', paddingBottom: 4 },
   empty: { color: 'rgba(244,239,226,0.4)', fontFamily: font.regular, fontSize: 12, paddingVertical: 14 },
   meld: { padding: 2, borderRadius: 6, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center' },
-  ok: { borderColor: '#F2C94C', borderStyle: 'dashed' },
-  bad: { borderColor: '#FF8A80', borderStyle: 'dashed' },
+  // Cards you are placing: a solid gold frame once they make a combination, a white dashed one
+  // while more cards are needed (never red: nothing is wrong yet).
+  ok: { borderColor: '#F2C94C', borderStyle: 'solid', borderWidth: 2 },
+  bad: { borderColor: 'rgba(255,255,255,0.75)', borderStyle: 'dashed', borderWidth: 2 },
   clean: { backgroundColor: 'rgba(242,201,76,0.22)' },
   dirty: { backgroundColor: 'rgba(255,255,255,0.10)' },
   card: { position: 'absolute', start: 0 },
