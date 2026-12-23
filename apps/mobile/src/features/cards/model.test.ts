@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arrivedCards,
   couldBecomeMeld,
+  squeezed,
   stageProblem,
   pileSpread,
   customOrder,
@@ -224,5 +225,24 @@ describe('stageProblem', () => {
   it('refuses a new combination that can never be one', () => {
     expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(9, 'S')] }], 'new')).toBe('no_combination')
     expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(6, 'H')] }], 'new')).toBeNull()
+  })
+})
+
+describe('squeezed', () => {
+  it('leaves short combinations alone', () => {
+    expect(squeezed([3, 4, 5, 6, 7].map((r) => c(r, 'H')))).toEqual([false, false, false, false, false])
+  })
+  it('squeezes the middle of a long one, keeping both ends and any 2', () => {
+    const run = [3, 4, 5, 6, 7, 8, 9, 10].map((r) => c(r, 'S'))
+    expect(squeezed(run)).toEqual([false, false, true, true, true, true, false, false])
+    expect(squeezed([c(3, 'S'), c(4, 'S'), c(5, 'S'), c(2, 'H'), c(7, 'S'), c(8, 'S'), c(9, 'S')])).toEqual([
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+    ])
   })
 })

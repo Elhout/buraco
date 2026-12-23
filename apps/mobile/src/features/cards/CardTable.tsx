@@ -536,22 +536,25 @@ export function CardTable({
               <View style={[styles.halfPanel, { flex: usWeight }]}>{usMelds}</View>
               <View style={[styles.halfPanel, { flex: weight(theirTeam) }]}>{themMelds}</View>
             </View>
-          </View>
-          <View style={styles.wideStrip}>
-            {stockEl}
-            {mortosEl}
-            {discardEl}
-            <View style={styles.laneInfo}>
-              {message}
-              {plan.length > 0 ? <TableButton small label={t('actions.clear')} onPress={() => setStaged([])} /> : null}
-              {over && dismissed === view.handNo ? (
-                <TableButton
-                  small
-                  label={view.winner ? gameOverLabel : t('result.nextHand')}
-                  tone="gold"
-                  onPress={view.winner ? onGameOver : onNextHand}
-                />
-              ) : null}
+            {/* The stock, the mortos and the pile in a narrow column at the side: the combinations get the height. */}
+            <View style={styles.laneCol}>
+              <View style={styles.laneTop}>
+                {stockEl}
+                {mortosEl}
+              </View>
+              {discardEl}
+              <View style={styles.laneInfo}>
+                {message}
+                {plan.length > 0 ? <TableButton small label={t('actions.clear')} onPress={() => setStaged([])} /> : null}
+                {over && dismissed === view.handNo ? (
+                  <TableButton
+                    small
+                    label={view.winner ? gameOverLabel : t('result.nextHand')}
+                    tone="gold"
+                    onPress={view.winner ? onGameOver : onNextHand}
+                  />
+                ) : null}
+              </View>
             </View>
           </View>
           {/* Your hand in a tray along the bottom edge; the cards run off it, their corners show. */}
@@ -783,9 +786,18 @@ const styles = StyleSheet.create({
   wideMelds: { flex: 1, flexDirection: 'row', gap: 4 },
   halfPanel: { borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', backgroundColor: 'rgba(0,0,0,0.06)' },
   wideStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, paddingTop: 2 },
-  discardWide: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 8, paddingHorizontal: 6 },
-  laneInfo: { width: 210, gap: 4, alignItems: 'center' },
-  laneText: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12, textAlign: 'center' },
+  discardWide: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+  },
+  laneInfo: { gap: 4, alignItems: 'center' },
+  laneCol: { width: 140, gap: 4, paddingStart: 4, justifyContent: 'center' },
+  laneTop: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' },
+  laneText: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 11, textAlign: 'center' },
   laneError: { color: '#FFB4A9' },
   scoreBox: {
     flexDirection: 'row',

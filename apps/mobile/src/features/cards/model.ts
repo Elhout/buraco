@@ -185,7 +185,26 @@ export function fanSlot(count: number, width: number, cardWidth: number, rowHeig
 export interface MeldBox {
   readonly n: number
   readonly tag: boolean
+  /** How many of its cards are squeezed to a sliver (see `squeezed`). */
+  readonly thin?: number
 }
+
+/**
+ * Which cards of a long combination (six or more) can be squeezed to a thin sliver: those in the
+ * middle, which follow from the ends (a run is consecutive, a set one rank). The first two, the
+ * last two and any 2 keep their corner showing. In display order; one flag per card.
+ */
+export function squeezed(ids: readonly number[]): boolean[] {
+  const n = ids.length
+  return ids.map((id, k) => n >= 6 && k >= 2 && k <= n - 3 && cards.cardOf(id).rank !== cards.WILD_RANK)
+}
+
+/** The sliver a squeezed card shows. */
+export const thinStep = (reveal: number): number => Math.max(3, Math.round(reveal * 0.25))
+
+/** How far a combination's cards spread past the first one. */
+export const meldSpread = (n: number, thin: number, reveal: number): number =>
+  n <= 1 ? 0 : reveal * (n - 1 - thin) + thinStep(reveal) * thin
 
 /** How a combination's cards overlap: stacked downward (top corners show) or across (left corners show). */
 export type MeldDir = 'down' | 'across'
@@ -208,16 +227,17 @@ export function meldFit(
   width: number,
   height: number,
   base: { readonly w: number; readonly h: number },
+  space: { readonly gap: number; readonly frame: number } = { gap: 6, frame: 7 },
 ): MeldFit {
-  const GAP = 6
-  const FRAME = 7 // padding and border around each combination
+  const GAP = space.gap
+  const FRAME = space.frame // padding and border around each combination
   const TAG = 20 // the clean / dirty buraco label under a combination
   const fits = (f: MeldFit): boolean => {
     let x = 0
     let rowH = 0
     let total = 0
     for (const b of boxes) {
-      const spread = f.reveal * (b.n - 1)
+      const spread = meldSpread(b.n, b.thin ?? 0, f.reveal)
       const bw = (f.dir === 'across' ? f.w + spread : f.w) + FRAME
       const bh = (f.dir === 'down' ? f.h + spread : f.h) + FRAME + (b.tag ? TAG : 0)
       if (bw > width) return false
