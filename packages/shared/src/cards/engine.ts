@@ -46,7 +46,7 @@ export interface HandState {
    * table saw them), used by the computer players. Absent on hands saved before it existed.
    */
   readonly known?: readonly (readonly number[])[]
-  /** The cards the player on turn took from the pile this turn: none of them may be thrown back. */
+  /** The single card the player on turn took from a one-card pile this turn: it may not be thrown back. */
   readonly takenCards?: readonly number[] | null
 }
 
@@ -131,7 +131,14 @@ function take(s: HandState, seat: Seat): HandState {
   // Makart: one card in hand and one card on the pile → draw from the stock instead.
   if (s.hands[seat]!.length === 1 && s.discard.length === 1) throw new CardMoveError('makart')
   const known = [0, 1, 2, 3].map((i) => [...(s.known?.[i] ?? []), ...(i === seat ? s.discard : [])])
-  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known, takenCards: s.discard }
+  return {
+    ...s,
+    discard: [],
+    hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]),
+    phase: 'play',
+    known,
+    takenCards: s.discard.length === 1 ? s.discard : null,
+  }
 }
 
 function play(s: HandState, seat: Seat, plays: readonly Play[]): HandState {
@@ -192,13 +199,9 @@ function lock(m: TableMeld): TableMeld {
   return analyzeMeld(m.cards, m.kind)?.wild !== null ? { ...m, dirtyLocked: true } : m
 }
 
-/** Whether a card matches (same rank and suit) one taken from the pile this turn. */
+/** Whether a card is the single card taken from a one-card pile this turn. */
 export function blockedThrow(s: HandState, card: number): boolean {
-  const c = cardOf(card)
-  return (s.takenCards ?? []).some((id) => {
-    const t = cardOf(id)
-    return t.rank === c.rank && t.suit === c.suit
-  })
+  return (s.takenCards ?? []).includes(card)
 }
 
 function discard(s: HandState, seat: Seat, card: number): HandState {
@@ -206,8 +209,8 @@ function discard(s: HandState, seat: Seat, card: number): HandState {
   if (!hand.includes(card)) throw new CardMoveError('not_in_hand')
   // Direct: the last card can never be discarded.
   if (hand.length < 2) throw new CardMoveError('keep_two_cards')
-  // No card taken from the pile this turn can be thrown straight back, nor an identical one from
-  // the other deck (it looks the same on the table), unless the hand holds nothing else to throw.
+  // A single card taken from the pile can't be thrown straight back (from a bigger pile any card
+  // may go), unless the hand holds nothing else to throw.
   if (blockedThrow(s, card) && hand.some((id) => !blockedThrow(s, id))) throw new CardMoveError('same_card')
   return {
     ...s,

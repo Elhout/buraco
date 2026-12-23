@@ -306,7 +306,7 @@ The club plays the "Professional" variant with Direct closing and the Makart opt
 **A turn**
 1. Draw the top card of the stock, **or** take the **whole discard pile**.
    - **Makart:** a player with exactly 1 card in hand may not take a discard pile of exactly 1 card; they must draw from the stock.
-   - **No throw-back:** after taking the discard pile, none of its cards, nor an identical card from the other deck, may be discarded in the same turn (unless the hand holds only such cards).
+   - **No throw-back:** a player who takes a discard pile of exactly one card may not discard that same card in the same turn. After taking a pile of two or more cards, any card may be discarded.
 2. Meld: lay down new combinations and/or add cards to the team's combinations already on the table.
 3. Discard one card (except when finishing "on the fly", below).
 

@@ -48,7 +48,7 @@
     "makart": "Makart: with one card in hand you can't take a discard pile of one card.",
     "points": "Cards: 3 to 7 = 5, 8 to K and the 2 = 10, ace = 15. Closing +100; never taking the morto −100; cards left in hand count against you.",
     "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20.",
-    "sameCard": "After taking the pile you can't throw any of its cards, or a card just like one of them, in the same turn."
+    "sameCard": "If you take a pile of one card, you can't throw that same card back in the same turn. From a bigger pile you may throw any card."
   },
   "seats": {
     "left": "Left",
@@ -105,7 +105,7 @@
     "wont_fit": "That card doesn't fit this combination.",
     "no_combination": "These cards can't make a combination together.",
     "last_card": "Now place your last card too, to go out: everything goes down together.",
-    "same_card": "You can't throw back a card you just took from the pile, or one just like it."
+    "same_card": "You can't throw back the single card you just took from the pile."
   },
   "result": {
     "youWin": "You win the game!",
