@@ -66,7 +66,6 @@ export type MoveError =
   | 'not_your_meld'
   | 'keep_two_cards'
   | 'need_buraco'
-  | 'morto_waiting'
   | 'empty_play'
 
 export class CardMoveError extends Error {
@@ -161,19 +160,17 @@ function play(s: HandState, seat: Seat, plays: readonly Play[]): HandState {
 
   if (hand.length === 1) throw new CardMoveError('keep_two_cards')
   if (hand.length === 0) {
-    // On the fly: take the morto, or close once the team has one and no morto is left on the table.
+    // On the fly: take a morto while one is left on the table (a team that goes out twice before
+    // the other team takes theirs gets both); with none left (taken or turned into the stock), it closes.
     if (!teamHasBuraco(next, team)) throw new CardMoveError('need_buraco')
     const i = next.mortos.findIndex((m) => m !== null)
-    if (!next.mortoTaken[team] && i !== -1) {
+    if (i !== -1) {
       next = {
         ...next,
         hands: withHand(next, seat, next.mortos[i]!),
         mortos: next.mortos.map((m, j) => (j === i ? null : m)),
         mortoTaken: { ...next.mortoTaken, [team]: true },
       }
-    } else if (i !== -1) {
-      // The other team's morto is still waiting: nobody closes until both are taken (or gone to the stock).
-      throw new CardMoveError('morto_waiting')
     } else {
       return { ...next, phase: 'over', end: { reason: 'closed', team } }
     }

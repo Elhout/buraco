@@ -22,7 +22,6 @@ const MOVE_ERRORS = new Set<string>([
   'not_your_meld',
   'keep_two_cards',
   'need_buraco',
-  'morto_waiting',
   'empty_play',
 ] satisfies cards.MoveError[])
 

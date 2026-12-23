@@ -351,7 +351,7 @@ Each hand's two team scores become one round of the linked scoreboard game (no P
 
 **Engine details** (our choices where the variant is silent; change on request)
 - The discard pile starts with one card turned up; the stock is the remaining 37 cards.
-- Each team takes at most one morto. Once a team has its morto, emptying a hand on the fly closes the hand, but only when no morto is left on the table: while the other team's morto is still waiting, nobody may close (the club's rule).
+- While a morto is left on the table, emptying a hand on the fly takes it: a team that goes out a second time before the other team has taken theirs takes the second morto too, and the other team then has none (−100). Once no morto is left on the table (taken, or turned into the stock), emptying a hand on the fly closes the hand.
 - Discarding your last card is never allowed (Direct): after a play a player keeps at least 2 cards (so they can still discard) or none (on the fly). A turn's melds can be sent together so the cards in between don't count.
 - If the stock runs out, an untaken morto becomes the stock; when none is left, the hand ends without a closing bonus.
 

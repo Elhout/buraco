@@ -44,7 +44,7 @@
     "turn": "Each turn: draw from the stock or take the whole discard pile, lay down if you can, then discard one card.",
     "melds": "Combinations: 3 or more of the same suit in a row (a run), or 3 or more of the same value (a set). Only the 2 is wild, at most one per combination. Aces play low or high.",
     "buraco": "7 or more cards make a buraco: clean +200 (no wild), dirty +100. A buraco of seven 2s wins the game.",
-    "morto": "Direct: play all your cards without discarding to take your team's morto. You need a buraco first. You can never discard your last card. Nobody can close until both teams have taken their morto.",
+    "morto": "Direct: play all your cards without discarding to take a morto. You need a buraco first. You can never discard your last card. A team that goes out again while a morto is still on the table takes that one too; the other team then has none (−100). With no morto left, going out closes the hand.",
     "makart": "Makart: with one card in hand you can't take a discard pile of one card.",
     "points": "Cards: 3 to 7 = 5, 8 to K and the 2 = 10, ace = 15. Closing +100; never taking the morto −100; cards left in hand count against you.",
     "minimum": "From 1,000 points, a team must score at least 75 in a hand: a miss costs 20 and raises the minimum by 20."
@@ -100,8 +100,7 @@
     "conflict": "The table changed before your move arrived. Look again and retry.",
     "failed": "Couldn't reach the server. Check your connection and try again.",
     "not_full": "All four seats must be taken to start.",
-    "one_card": "Drag one card at a time to the pile.",
-    "morto_waiting": "The other team hasn't taken its morto yet: keep at least one card until they do."
+    "one_card": "Drag one card at a time to the pile."
   },
   "result": {
     "youWin": "You win the game!",
