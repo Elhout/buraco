@@ -142,15 +142,26 @@ describe('meldFit', () => {
     )
     expect(rows(fit, 8, 4, 330)).toBeLessThanOrEqual(180)
   })
-  it('spreads combinations across in a wide, short space', () => {
+  it('keeps columns whenever they fit, even in a wide, short space', () => {
     const fit = meldFit(
       Array.from({ length: 4 }, () => ({ n: 5, tag: false })),
       800,
       110,
       base,
     )
-    expect(fit.dir).toBe('across')
+    expect(fit.dir).toBe('down')
     expect(rows(fit, 4, 5, 800)).toBeLessThanOrEqual(110)
+  })
+
+  it('lays cards across only when columns cannot fit', () => {
+    const fit = meldFit(
+      Array.from({ length: 4 }, () => ({ n: 5, tag: false })),
+      800,
+      60,
+      base,
+    )
+    expect(fit.dir).toBe('across')
+    expect(rows(fit, 4, 5, 800)).toBeLessThanOrEqual(60)
   })
 })
 
