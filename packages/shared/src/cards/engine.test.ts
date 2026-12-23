@@ -265,3 +265,18 @@ describe('75 points rule', () => {
     expect(applyMinimumRule(1100, 115, 115)).toEqual({ score: 115, missed: false, nextRequired: 75 })
   })
 })
+
+describe('cards seen taken from the pile', () => {
+  it('remembers what a seat took until it plays or throws it', () => {
+    const s0 = table({
+      hands: [[c(3, 'H'), c(9, 'S'), c(12, 'D')], [c(5, 'C')], [c(6, 'C')], [c(7, 'C')]],
+      discard: [c(4, 'H'), c(5, 'H')],
+      phase: 'draw',
+    })
+    const took = applyMove(s0, 0, { type: 'take' })
+    expect(took.known?.[0]).toEqual([c(4, 'H'), c(5, 'H')])
+    expect(took.known?.[1]).toEqual([])
+    const played = applyMove(took, 0, { type: 'play', plays: [{ meld: 'new', cards: [c(3, 'H'), c(4, 'H'), c(5, 'H')] }] })
+    expect(played.known?.[0]).toEqual([])
+  })
+})

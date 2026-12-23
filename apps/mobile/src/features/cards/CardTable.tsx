@@ -471,7 +471,7 @@ export function CardTable({
     // and the open pile in a lane, and your hand in a tray along the bottom edge.
     const sideSeat = (offset: 1 | 3) => {
       const s = relativeSeat(mySeat, offset)
-      return <SideSeat name={seatName(s)} count={view.handCounts[s] ?? 0} active={!over && view.turn === s} team={cards.teamOfSeat(s)} />
+      return <TopSeat name={seatName(s)} count={view.handCounts[s] ?? 0} active={!over && view.turn === s} team={cards.teamOfSeat(s)} />
     }
     const partner = relativeSeat(mySeat, 2)
     const scoreBox = (team: cards.CardTeam) => (
@@ -487,7 +487,7 @@ export function CardTable({
     )
     const message = error ? (
       <Pressable onPress={() => setError(null)} accessibilityRole="alert">
-        <Text style={[styles.laneText, styles.laneError]} numberOfLines={2}>
+        <Text style={[styles.laneText, styles.laneError]} numberOfLines={4}>
           {t(`errors.${error}`)}
         </Text>
       </Pressable>
@@ -504,13 +504,16 @@ export function CardTable({
             <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>
               <Ionicons name={I18nManager.isRTL ? 'arrow-forward' : 'arrow-back'} size={20} color={ON_FELT} />
             </Pressable>
+            {/* All three other players sit along the top, so the table below gets the whole width. */}
             <View style={styles.wideTopMiddle}>
+              {sideSeat(1)}
               <TopSeat
                 name={seatName(partner)}
                 count={view.handCounts[partner] ?? 0}
                 active={!over && view.turn === partner}
                 team={cards.teamOfSeat(partner)}
               />
+              {sideSeat(3)}
             </View>
             <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
             {scoreBox(myTeam)}
@@ -528,13 +531,11 @@ export function CardTable({
           </View>
           {notice}
           <View style={styles.wideMiddle}>
-            <View style={styles.edge}>{sideSeat(1)}</View>
             <View style={styles.wideMelds}>
               {/* Each side's width follows its cards on the table, so a crowded side gets the room. */}
               <View style={[styles.halfPanel, { flex: usWeight }]}>{usMelds}</View>
               <View style={[styles.halfPanel, { flex: weight(theirTeam) }]}>{themMelds}</View>
             </View>
-            <View style={styles.edge}>{sideSeat(3)}</View>
           </View>
           <View style={styles.wideStrip}>
             {stockEl}
@@ -680,31 +681,6 @@ function SeatBadge({
   )
 }
 
-/** A side player on the sideways table: their cards (backs, with the count) above their avatar and name. */
-function SideSeat({ name, count, active, team }: { name: string; count: number; active: boolean; team: cards.CardTeam }) {
-  const shown = Math.min(count, 5)
-  return (
-    <View style={styles.sideSeat}>
-      <View style={[styles.backStack, { width: 24 + Math.max(0, shown - 1) * 5 }]}>
-        {Array.from({ length: shown }, (_, i) => (
-          <View key={i} style={[styles.backInStack, { start: i * 5 }]}>
-            <CardBack w={24} h={34} />
-          </View>
-        ))}
-        <View style={styles.countBubble}>
-          <Text style={styles.countBubbleText}>{count}</Text>
-        </View>
-      </View>
-      <View style={[styles.avatar, active && styles.avatarActive, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
-        <Text style={styles.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
-      </View>
-      <Text style={styles.sideName} numberOfLines={1}>
-        {name}
-      </Text>
-    </View>
-  )
-}
-
 /** Your partner across the top of the sideways table: avatar, name and how many cards they hold. */
 function TopSeat({ name, count, active, team }: { name: string; count: number; active: boolean; team: cards.CardTeam }) {
   return (
@@ -801,14 +777,14 @@ const styles = StyleSheet.create({
   mortoEmpty: { width: 30, height: 20, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.35)' },
   safeWide: { flex: 1 },
   wideTop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 4 },
-  wideTopMiddle: { flex: 1, alignItems: 'center' },
+  wideTopMiddle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', gap: 6 },
   wideMiddle: { flex: 1, flexDirection: 'row' },
   edge: { width: 64, justifyContent: 'center', alignItems: 'center' },
   wideMelds: { flex: 1, flexDirection: 'row', gap: 4 },
   halfPanel: { borderRadius: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', backgroundColor: 'rgba(0,0,0,0.06)' },
-  wideStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 64, paddingTop: 2 },
+  wideStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, paddingTop: 2 },
   discardWide: { backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 8, paddingHorizontal: 6 },
-  laneInfo: { width: 180, gap: 4, alignItems: 'center' },
+  laneInfo: { width: 210, gap: 4, alignItems: 'center' },
   laneText: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12, textAlign: 'center' },
   laneError: { color: '#FFB4A9' },
   scoreBox: {
@@ -825,7 +801,7 @@ const styles = StyleSheet.create({
   scoreBoxPoints: { color: ON_FELT, fontFamily: font.score, fontSize: 14 },
   sideSeat: { alignItems: 'center', gap: 4 },
   topSeat: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sideName: { color: ON_FELT, fontFamily: font.medium, fontSize: 10, maxWidth: 60 },
+  sideName: { color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 84 },
   backStack: { height: 34 },
   backInStack: { position: 'absolute', top: 0 },
   countBubble: {

@@ -15,7 +15,7 @@ import { BURACO_SIZE, analyzeMeld } from './melds'
 
 /**
  * The computer players (practice mode, timed-out turns, simulations). Every seat plays the same
- * way, your partner included: it takes the pile when it can use it, adds to its team's
+ * way, your partner included: it takes the pile whenever it may, adds to its team's
  * combinations, keeps its wild 2s for when they count (a buraco, going out), keeps clean
  * combinations clean, and does not throw cards the other team can use.
  * Every candidate is checked by the engine, so it never plays an illegal move.
@@ -98,6 +98,9 @@ const isTwo = (id: number): boolean => cardOf(id).rank === WILD_RANK
 const fitsMeld = (m: TableMeld, ids: readonly number[]): boolean => analyzeMeld([...m.cards, ...ids], m.kind) !== null
 const naturalAfter = (m: TableMeld, ids: readonly number[]): boolean => analyzeMeld([...m.cards, ...ids], m.kind)?.wild === null
 
+/** The partner holds only a few cards: close to going out (or to the morto). */
+const partnerNear = (s: HandState, seat: Seat): boolean => (s.hands[(seat + 2) % 4]?.length ?? 99) <= 3
+
 /** How good a play is (higher is better); null to hold it back for now. */
 function playValue(s: HandState, seat: Seat, play: Play): number | null {
   const team = teamOfSeat(seat)
@@ -116,13 +119,17 @@ function playValue(s: HandState, seat: Seat, play: Play): number | null {
   const clean = !m.dirtyLocked && naturalAfter(m, play.cards)
   if (usesTwo) {
     // A 2 only where it counts: finishing a buraco the team still needs, or going out.
-    if (isClean(m) && m.cards.length >= 4 && !goingOut) return null
-    if (size >= BURACO_SIZE && !isBuraco(m) && !hasBuraco) return 30
+    // Keeps a clean combination clean, unless the partner needs a buraco now to go out.
+    const needNow = partnerNear(s, seat) && !hasBuraco && size >= BURACO_SIZE && !isBuraco(m)
+    if (isClean(m) && m.cards.length >= 4 && !goingOut && !needNow) return null
+    if (size >= BURACO_SIZE && !isBuraco(m) && !hasBuraco) return needNow ? 50 : 30
     return goingOut ? 8 : null
   }
   // Natural cards: finishing a clean buraco is the best thing on the table.
   if (size >= BURACO_SIZE && !isBuraco(m)) return clean ? 60 : 40
-  return 25 + (clean ? 5 : 0) + size
+  // Team play: the partner could go out but the team has no buraco yet, so grow the longest one.
+  const push = partnerNear(s, seat) && !hasBuraco && size >= 5 ? 20 : 0
+  return 25 + (clean ? 5 : 0) + size + push
 }
 
 /**
@@ -168,36 +175,70 @@ function bestPlay(s: HandState, seat: Seat): Play | null {
   return best?.play ?? null
 }
 
-/** The card to throw: never a 2, never one the other team can lay on its table, else the least useful. */
+/**
+ * The card to throw. It goes onto the pile the next player may take, so: never a 2; never a card
+ * that finishes (or nearly finishes) a buraco for the other team, a clean one above all; nothing
+ * that goes on their table or with the cards they were seen taking; else the least useful card.
+ * Close to going out (or to the morto) the computer keeps what it needs and blocks less.
+ */
 function discardChoice(s: HandState, seat: Seat): number {
   const team = teamOfSeat(seat)
   const hand = s.hands[seat]!
   const cards = hand.map(cardOf)
   const theirs = s.melds.filter((m) => m.team !== team)
   const ours = s.melds.filter((m) => m.team === team)
+  const nextSeat = (seat + 1) % 4
+  const lastSeat = (seat + 3) % 4
+  const block = hand.length <= 3 ? 0.3 : 1
   const useful = (c: (typeof cards)[number]): number =>
     cards.filter(
       (o) => o.id !== c.id && o.rank !== WILD_RANK && (o.rank === c.rank || (o.suit === c.suit && Math.abs(o.rank - c.rank) <= 2)),
     ).length
+  // How much a card helps the other team's table: a buraco it completes costs the most.
+  const feedsTable = (id: number): number => {
+    let worst = 0
+    for (const m of theirs) {
+      if (!fitsMeld(m, [id])) continue
+      const size = m.cards.length + 1
+      const clean = !m.dirtyLocked && naturalAfter(m, [id])
+      let cost = 300
+      if (size >= BURACO_SIZE && !isBuraco(m)) cost = clean ? 3000 : 1800
+      else if (size === BURACO_SIZE - 1) cost = clean ? 900 : 600
+      worst = Math.max(worst, cost)
+    }
+    return worst
+  }
+  // How well a card goes with what a player was seen taking (they are likely building with them).
+  const goesWith = (id: number, held: readonly number[] | undefined): number => {
+    const c = cardOf(id)
+    return (held ?? [])
+      .map(cardOf)
+      .filter((o) => o.rank !== WILD_RANK && (o.rank === c.rank || (o.suit === c.suit && Math.abs(o.rank - c.rank) <= 2))).length
+  }
   const cost = (c: (typeof cards)[number]): number =>
-    (c.rank === WILD_RANK ? 1000 : 0) +
-    (theirs.some((m) => fitsMeld(m, [c.id])) ? 300 : 0) +
+    (c.rank === WILD_RANK ? 5000 : 0) +
+    block *
+      (feedsTable(c.id) + Math.min(3, goesWith(c.id, s.known?.[nextSeat])) * 150 + Math.min(3, goesWith(c.id, s.known?.[lastSeat])) * 50) +
     (ours.some((m) => fitsMeld(m, [c.id])) ? 120 : 0) +
     useful(c) * 40 -
     cardPoints(c.rank)
   return [...cards].sort((a, b) => cost(a) - cost(b) || a.id - b.id)[0]!.id
 }
 
-/** Whether the top of the pile is worth taking: it goes on our table or makes a combination. */
+/**
+ * Whether to take the discard pile. You keep every card of it without having to use the top one,
+ * and more cards build more combinations and buracos, so a pile of two or more is always worth it
+ * (in simulated hands this beat taking it only when the top card fits by hundreds of points a hand).
+ * A single card only when it fits: swapping one card for one card would never move the hand on.
+ */
 function wantsPile(s: HandState, seat: Seat): boolean {
   const top = s.discard[s.discard.length - 1]
   if (top === undefined || !legal(s, seat, { type: 'take' })) return false
+  if (s.discard.length >= 2) return true
   const team = teamOfSeat(seat)
-  if (isTwo(top)) return s.discard.length >= 3
   if (s.melds.some((m) => m.team === team && naturalAfter(m, [top]))) return true
   const after = applyMove(s, seat, { type: 'take' })
-  const natural = meldCandidates(after.hands[seat]!).some((ids) => ids.includes(top) && !ids.some(isTwo))
-  return natural || (s.discard.length >= 4 && meldCandidates(after.hands[seat]!).some((ids) => ids.includes(top)))
+  return meldCandidates(after.hands[seat]!).some((ids) => ids.includes(top) && !ids.some(isTwo))
 }
 
 /** The computer's next move for the seat on turn. */

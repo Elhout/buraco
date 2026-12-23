@@ -41,6 +41,11 @@ export interface HandState {
   readonly turn: Seat
   readonly phase: 'draw' | 'play' | 'over'
   readonly end: HandEnd | null
+  /**
+   * Cards each seat took from the discard pile and still holds: public knowledge (everyone at the
+   * table saw them), used by the computer players. Absent on hands saved before it existed.
+   */
+  readonly known?: readonly (readonly number[])[]
 }
 
 export type Move =
@@ -122,7 +127,8 @@ function take(s: HandState, seat: Seat): HandState {
   if (s.discard.length === 0) throw new CardMoveError('discard_empty')
   // Makart: one card in hand and one card on the pile → draw from the stock instead.
   if (s.hands[seat]!.length === 1 && s.discard.length === 1) throw new CardMoveError('makart')
-  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play' }
+  const known = [0, 1, 2, 3].map((i) => [...(s.known?.[i] ?? []), ...(i === seat ? s.discard : [])])
+  return { ...s, discard: [], hands: withHand(s, seat, [...s.hands[seat]!, ...s.discard]), phase: 'play', known }
 }
 
 function play(s: HandState, seat: Seat, plays: readonly Play[]): HandState {
@@ -203,6 +209,13 @@ function discard(s: HandState, seat: Seat, card: number): HandState {
 
 /** Applies one move by `seat`, or throws a CardMoveError. Never mutates `s`. */
 export function applyMove(s: HandState, seat: Seat, move: Move): HandState {
+  const next = step(s, seat, move)
+  // What a seat took and has since played or thrown is no longer in its hand.
+  if (!next.known) return next
+  return { ...next, known: next.known.map((ids, i) => ids.filter((id) => next.hands[i]!.includes(id))) }
+}
+
+function step(s: HandState, seat: Seat, move: Move): HandState {
   if (s.phase === 'over') throw new CardMoveError('hand_over')
   if (seat !== s.turn) throw new CardMoveError('not_your_turn')
   switch (move.type) {
