@@ -19,6 +19,8 @@ export interface HandFanProps {
   readonly selected: readonly number[]
   /** Cards you just drew or took: marked so you can see what you got. */
   readonly fresh?: readonly number[]
+  /** Cards still flying in: each shows in its place once it lands (card → wait in ms). */
+  readonly arrive?: ReadonlyMap<number, number>
   readonly onTap: (id: number) => void
   readonly onDoubleTap: (id: number) => void
   /** A card was dragged and let go at a point on the screen. */
@@ -34,7 +36,18 @@ export interface HandFanProps {
  * Your hand, fanned at the bottom of the table. Tap to select, double-tap to discard, drag onto
  * the table to play (the drop target decides: discard pile, a combination, your side).
  */
-export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDrop, onDragStart, fanRef, flat = false }: HandFanProps) {
+export function HandFan({
+  cards,
+  selected,
+  fresh = [],
+  arrive,
+  onTap,
+  onDoubleTap,
+  onDrop,
+  onDragStart,
+  fanRef,
+  flat = false,
+}: HandFanProps) {
   const [width, setWidth] = useState(0)
   const lastTap = useRef<{ id: number; at: number } | null>(null)
   // The latest handlers, behind functions that never change, so a card only re-renders when it moves.
@@ -84,6 +97,7 @@ export function HandFan({ cards, selected, fresh = [], onTap, onDoubleTap, onDro
                   rotate={offset * spread}
                   selected={selected.includes(id)}
                   fresh={fresh.includes(id)}
+                  enterDelay={arrive?.get(id) ?? 0}
                   handlers={handlers}
                 />
               )
@@ -112,6 +126,7 @@ const HandCard = memo(function HandCard({
   rotate,
   selected,
   fresh,
+  enterDelay,
   handlers,
 }: {
   id: number
@@ -120,6 +135,7 @@ const HandCard = memo(function HandCard({
   rotate: number
   selected: boolean
   fresh: boolean
+  enterDelay: number
   handlers: CardHandlers
 }) {
   const x = useSharedValue(0)
@@ -162,7 +178,7 @@ const HandCard = memo(function HandCard({
     <GestureDetector gesture={gesture}>
       <Animated.View
         layout={SLIDE}
-        entering={FadeIn.duration(180)}
+        entering={FadeIn.duration(160).delay(enterDelay)}
         accessibilityRole="button"
         accessibilityLabel={`${rankLabel(c.rank)}${SUIT_SYMBOL[c.suit]}`}
         accessibilityState={{ selected }}

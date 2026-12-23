@@ -2,6 +2,7 @@ import { cards } from '@buraco/shared'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated'
 import { font } from '@/theme/tokens'
 import {
   type CardTeam,
@@ -39,6 +40,8 @@ export function TableMelds({
   onAddTo,
   onNew,
   zoneRef,
+  anchorRef,
+  arrive,
   weight = 1,
 }: {
   melds: readonly cards.TableMeld[]
@@ -49,6 +52,10 @@ export function TableMelds({
   /** Tap your side (not a combination) to lay the selected cards down as a new combination. */
   onNew?: () => void
   zoneRef?: ZoneRef
+  /** Registers each combination (and the side) as a place cards fly to. */
+  anchorRef?: ZoneRef
+  /** Cards still flying in: each shows in its place once it lands (card → wait in ms). */
+  arrive?: ReadonlyMap<number, number>
   /** This side's share of the table (the team with more combinations gets more room). */
   weight?: number
 }) {
@@ -65,7 +72,7 @@ export function TableMelds({
   const fit: MeldFit = area.w > 0 ? meldFit(boxes, area.w, area.h, BASE, { gap: 3, frame: 5 }) : { ...BASE, reveal: 18, dir: 'down' }
   return (
     <Pressable
-      ref={zoneRef?.('side')}
+      ref={both(zoneRef?.('side'), anchorRef?.(`side:${team}`))}
       testID={`side-${team}`}
       style={[styles.side, { flex: weight }]}
       collapsable={false}
@@ -87,7 +94,7 @@ export function TableMelds({
             return (
               <Pressable
                 key={m.id}
-                ref={zoneRef?.(`meld:${m.id}`)}
+                ref={both(zoneRef?.(`meld:${m.id}`), anchorRef?.(`meld:${m.id}`))}
                 testID={`meld-${m.id}`}
                 collapsable={false}
                 disabled={!onAddTo}
@@ -98,12 +105,15 @@ export function TableMelds({
                   adding && (stagedPlayValid(all, adding) ? styles.ok : styles.bad),
                   buraco && (cards.isClean(m) ? styles.clean : styles.dirty),
                 ]}>
-                <MeldCards ids={displayOrder(shown, m.kind)} fit={fit} />
+                <MeldCards ids={displayOrder(shown, m.kind)} fit={fit} arrive={arrive} />
                 {buraco ? (
-                  // Never wider than the combination, so the fitting math holds.
-                  <Text style={[styles.tag, { maxWidth: fit.dir === 'down' ? fit.w : undefined }]} numberOfLines={1}>
+                  // Never wider than the combination, so the fitting math holds. It pops in when the buraco is made.
+                  <Animated.Text
+                    entering={ZoomIn.duration(260).delay(arrive && arrive.size > 0 ? 260 : 0)}
+                    style={[styles.tag, { maxWidth: fit.dir === 'down' ? fit.w : undefined }]}
+                    numberOfLines={1}>
                     {t(cards.isClean(m) ? 'table.clean' : 'table.dirty')}
-                  </Text>
+                  </Animated.Text>
                 ) : null}
               </Pressable>
             )
@@ -118,7 +128,7 @@ export function TableMelds({
                 disabled={!onAddTo}
                 onPress={() => onAddTo?.({ planned: i })}
                 style={[styles.meld, stagedPlayValid(all, p) ? styles.ok : styles.bad]}>
-                <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set')} fit={fit} />
+                <MeldCards ids={displayOrder(p.cards, cards.analyzeMeld(p.cards)?.kind ?? 'set')} fit={fit} arrive={arrive} />
               </Pressable>
             ) : null,
           )}
@@ -132,7 +142,7 @@ export function TableMelds({
  * One combination, overlapped so each card's corner shows: stacked downward with the highest card
  * on top (as on a real table), or spread across from low to high.
  */
-function MeldCards({ ids, fit }: { ids: readonly number[]; fit: MeldFit }) {
+function MeldCards({ ids, fit, arrive }: { ids: readonly number[]; fit: MeldFit; arrive?: ReadonlyMap<number, number> }) {
   const down = fit.dir === 'down'
   const order = down ? [...ids].reverse() : ids
   const spread = fit.reveal * (ids.length - 1)
@@ -142,8 +152,13 @@ function MeldCards({ ids, fit }: { ids: readonly number[]; fit: MeldFit }) {
       {order.map((id, i) => {
         const c = cards.cardOf(id)
         const covered = down && i < order.length - 1
+        // A card still in the air shows here once it lands; cards already on the table never blink.
+        const wait = arrive?.get(id)
         return (
-          <View key={id} style={[styles.card, down ? { top: i * fit.reveal } : { start: i * fit.reveal, top: 0 }, { zIndex: i }]}>
+          <Animated.View
+            key={id}
+            entering={wait === undefined ? undefined : FadeIn.duration(120).delay(wait)}
+            style={[styles.card, down ? { top: i * fit.reveal } : { start: i * fit.reveal, top: 0 }, { zIndex: i }]}>
             <PlayingCard id={id} dims={fit} />
             {covered ? (
               // A covered card's strip says plainly what it is: rank and suit, in the suit's colour.
@@ -159,12 +174,20 @@ function MeldCards({ ids, fit }: { ids: readonly number[]; fit: MeldFit }) {
                 </Text>
               </View>
             ) : null}
-          </View>
+          </Animated.View>
         )
       })}
     </View>
   )
 }
+
+/** One ref callback for a view that is both a drop target and a place cards fly to. */
+const both =
+  (a?: (v: ZoneView | null) => void, b?: (v: ZoneView | null) => void) =>
+  (v: ZoneView | null): void => {
+    a?.(v)
+    b?.(v)
+  }
 
 const RED = '#C8102E'
 const BLACK = '#161616'

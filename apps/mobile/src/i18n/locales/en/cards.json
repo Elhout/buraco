@@ -181,5 +181,8 @@
     "nextHand": "Next hand",
     "play": "Play",
     "pause": "Pause"
+  },
+  "sound": {
+    "toggle": "Table sounds"
   }
 }

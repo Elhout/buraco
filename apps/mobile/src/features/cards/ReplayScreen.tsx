@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons'
 import { cards } from '@buraco/shared'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { ActivityIndicator, I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useClubMembers } from '@/features/clubs/members'
@@ -12,9 +13,13 @@ import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientati
 import { font } from '@/theme/tokens'
 import { REPLAY_DAYS, type ReplayFrame, useReplay, useReplayTable } from './api'
 import { lastMoveText } from './CardTable'
+import { FlightLayer, type FlightLayerHandle } from './FlightLayer'
 import { handStart, sortHand } from './model'
 import { CardBack, PlayingCard } from './PlayingCard'
-import { ON_FELT, ON_FELT_MUTED, TableMelds } from './TableMelds'
+import { setSoundEnabled, useSoundEnabled } from './sounds'
+import { type Rect, flightSpecs, measureAll } from './tableFlights'
+import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
+import { useTableMotion } from './useTableMotion'
 
 /** How long each move shows while the replay plays by itself. */
 const STEP_MS = 900
@@ -101,6 +106,49 @@ export function ReplayView({
     )
   }
 
+  return (
+    <ReplayBoard
+      frames={frames}
+      frame={frame}
+      i={Math.min(i, last)}
+      setI={setI}
+      playing={playing}
+      setPlaying={setPlaying}
+      seatName={seatName}
+      back={back}
+      width={window.width}
+      height={window.height}
+    />
+  )
+}
+
+/** One moment of the replay on the table; cards fly and sound from one move to the next. */
+function ReplayBoard({
+  frames,
+  frame,
+  i,
+  setI,
+  playing,
+  setPlaying,
+  seatName,
+  back,
+  width,
+  height,
+}: {
+  frames: readonly ReplayFrame[]
+  frame: ReplayFrame
+  i: number
+  setI: (next: number | ((k: number) => number)) => void
+  playing: boolean
+  setPlaying: (on: boolean) => void
+  seatName: (seat: number) => string
+  back: () => void
+  width: number
+  height: number
+}) {
+  const { t } = useTranslation('cards')
+  const last = frames.length - 1
+  const window = { width, height }
   const v = frame.view
   const over = v.phase === 'over'
   const result = over ? v.results[v.results.length - 1] : undefined
@@ -116,6 +164,57 @@ export function ReplayView({
   const handWidth = Math.max(160, window.width * 0.42 - nameWidth)
   // The four hands share the height under the top bar: cards as tall as a row allows.
   const cardH = Math.max(40, Math.min(72, (window.height - 70) / 4 - 10))
+  const cardW = Math.round(cardH * 0.71)
+  const shown = ([0, 1, 2, 3] as const).map((seat) => sortHand(frame.hands[seat] ?? [], 'suit'))
+
+  // Cards fly only for the next move; stepping back or jumping to another hand just shows it.
+  const [step, setStep] = useState({ i, forward: true })
+  const forward = step.i === i ? step.forward : i === step.i + 1
+  if (step.i !== i) setStep({ i, forward })
+  const motion = useTableMotion({ view: v, hands: { 0: shown[0], 1: shown[1], 2: shown[2], 3: shown[3] }, me: null, animate: forward })
+  const soundOn = useSoundEnabled()
+  const flightLayer = useRef<FlightLayerHandle>(null)
+  const [anchors] = useState(() => new Map<string, ZoneView>())
+  const anchorRef =
+    (key: string) =>
+    (view: ZoneView | null): void => {
+      if (view) anchors.set(key, view)
+      else anchors.delete(key)
+    }
+  // Where each card sat in the hands before this move, to fly from there.
+  const hands = useRef({ now: shown, before: shown })
+  useEffect(() => {
+    hands.current = { now: shown, before: hands.current.now }
+    const flights = motion.plan.flights
+    const layer = flightLayer.current
+    if (flights.length === 0 || !layer) return
+    const { now, before } = hands.current
+    layer.measure((ox, oy) =>
+      measureAll(anchors, (rects: Map<string, Rect>) => {
+        const point = (held: readonly (readonly number[])[], seat: number, card: number) => {
+          const r = rects.get(`seat${seat}`)
+          const ids = held[seat] ?? []
+          const k = ids.indexOf(card)
+          if (!r || k < 0) return null
+          return { x: r.x + k * handStep(ids.length, r.w, cardW) + cardW / 2, y: r.y + r.h / 2 }
+        }
+        layer.launch(
+          flightSpecs(flights, {
+            rects,
+            origin: { x: ox, y: oy },
+            scales: { hand: cardW / PILE_CARD.w, seat: 1, meld: 1, morto: 0.6 },
+            seatKey: (seat) => `seat${seat}`,
+            open: () => true,
+            cardPoint: (seat, card) => point(now, seat, card),
+            leftFrom: (seat, card) => point(before, seat, card),
+          }),
+        )
+      }),
+    )
+    // Once per frame shown: `i` and the plan's `seq` name it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, motion.seq])
+  const arrive = motion.plan.arrive
 
   return (
     <View style={styles.root}>
@@ -128,6 +227,15 @@ export function ReplayView({
           <Text style={styles.muted}>{t('handNo', { n: formatNumber(v.handNo) })}</Text>
           <Text style={[styles.score, { color: TEAM_TINT.A }]}>A {formatNumber(v.totals.A)}</Text>
           <Text style={[styles.score, { color: TEAM_TINT.B }]}>B {formatNumber(v.totals.B)}</Text>
+          <Pressable
+            onPress={() => setSoundEnabled(!soundOn)}
+            hitSlop={8}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: soundOn }}
+            accessibilityLabel={t('sound.toggle')}
+            style={styles.icon}>
+            <Ionicons name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'} size={18} color={soundOn ? ON_FELT : ON_FELT_MUTED} />
+          </Pressable>
           <View style={styles.controls}>
             <Control icon="play-skip-back" label={t('replay.prevHand')} onPress={() => setI(handStart(frames, i, -1))} />
             <Control icon="chevron-back" label={t('replay.prev')} onPress={() => setI((k) => Math.max(0, k - 1))} />
@@ -156,7 +264,9 @@ export function ReplayView({
                 name={seatName(seat)}
                 team={cards.teamOfSeat(seat)}
                 active={!over && v.turn === seat}
-                ids={sortHand(frame.hands[seat] ?? [], 'suit')}
+                ids={shown[seat] ?? []}
+                arrive={arrive}
+                anchor={anchorRef(`seat${seat}`)}
                 width={handWidth}
                 nameWidth={nameWidth}
                 cardH={cardH}
@@ -164,17 +274,24 @@ export function ReplayView({
             ))}
           </View>
           <View style={styles.melds}>
-            <TableMelds melds={v.melds} team="A" label={t('replay.team', { team: 'A' })} />
-            <TableMelds melds={v.melds} team="B" label={t('replay.team', { team: 'B' })} />
+            <TableMelds melds={v.melds} team="A" label={t('replay.team', { team: 'A' })} anchorRef={anchorRef} arrive={arrive} />
+            <TableMelds melds={v.melds} team="B" label={t('replay.team', { team: 'B' })} anchorRef={anchorRef} arrive={arrive} />
           </View>
           <View style={styles.lane}>
-            <CardBack w={40} h={56} count={v.stockCount} />
-            <View style={styles.pile}>
+            <View ref={anchorRef('stock')} collapsable={false}>
+              <CardBack w={40} h={56} count={v.stockCount} />
+            </View>
+            <View ref={anchorRef('pile')} collapsable={false} style={styles.pile}>
               {pile.length === 0 ? <View style={styles.emptyPile} /> : null}
               {pile.map((id, k) => (
-                <View key={`${id}-${k}`} style={k > 0 ? styles.pileOverlap : null}>
-                  <PlayingCard id={id} dims={{ w: 36, h: 50 }} />
-                </View>
+                <Animated.View
+                  key={id}
+                  ref={k === pile.length - 1 ? anchorRef('pileTop') : undefined}
+                  collapsable={false}
+                  entering={arrive.has(id) ? FadeIn.duration(120).delay(arrive.get(id) ?? 0) : undefined}
+                  style={k > 0 ? styles.pileOverlap : null}>
+                  <PlayingCard id={id} dims={PILE_CARD} />
+                </Animated.View>
               ))}
             </View>
             <Text style={styles.muted}>{t('replay.pile', { n: formatNumber(v.discard.length) })}</Text>
@@ -190,9 +307,15 @@ export function ReplayView({
           </View>
         </View>
       </SafeAreaView>
+      <FlightLayer ref={flightLayer} w={PILE_CARD.w} h={PILE_CARD.h} />
     </View>
   )
 }
+
+const PILE_CARD = { w: 36, h: 50 }
+/** How far apart a replay hand's cards sit in the room it has. */
+const handStep = (count: number, width: number, cardW: number): number =>
+  count > 1 ? Math.min(cardW + 2, (width - cardW) / (count - 1)) : 0
 
 const TEAM_TINT: Readonly<Record<cards.CardTeam, string>> = { A: '#F2A27A', B: '#9DC1EC' }
 
@@ -201,6 +324,8 @@ function HandRow({
   team,
   active,
   ids,
+  arrive,
+  anchor,
   width,
   nameWidth,
   cardH,
@@ -209,13 +334,15 @@ function HandRow({
   team: cards.CardTeam
   active: boolean
   ids: readonly number[]
+  arrive: ReadonlyMap<number, number>
+  anchor: (view: ZoneView | null) => void
   width: number
   nameWidth: number
   cardH: number
 }) {
   const h = cardH
   const w = Math.round(h * 0.71)
-  const step = ids.length > 1 ? Math.min(w + 2, (width - w) / (ids.length - 1)) : 0
+  const step = handStep(ids.length, width, w)
   return (
     <View style={[styles.handRow, active && styles.handActive]}>
       <View style={{ width: nameWidth }}>
@@ -224,11 +351,14 @@ function HandRow({
         </Text>
         <Text style={styles.muted}>{formatNumber(ids.length)}</Text>
       </View>
-      <View style={{ width, height: h, direction: 'ltr' }}>
+      <View ref={anchor} collapsable={false} style={{ width, height: h, direction: 'ltr' }}>
         {ids.map((id, k) => (
-          <View key={id} style={[styles.handCard, { left: k * step }]}>
+          <Animated.View
+            key={id}
+            entering={arrive.has(id) ? FadeIn.duration(120).delay(arrive.get(id) ?? 0) : undefined}
+            style={[styles.handCard, { left: k * step }]}>
             <PlayingCard id={id} dims={{ w, h }} />
-          </View>
+          </Animated.View>
         ))}
       </View>
     </View>

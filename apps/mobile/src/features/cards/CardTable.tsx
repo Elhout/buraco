@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons'
 import { cards } from '@buraco/shared'
 import * as Haptics from 'expo-haptics'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated'
 import { I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
 import { holdPage } from '@/lib/holdPage'
 import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientation'
 import { font } from '@/theme/tokens'
+import { FlightLayer, type FlightLayerHandle } from './FlightLayer'
 import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
-import { TurnTimer } from './TurnTimer'
+import { FLY_MS, fanPoint } from './motion'
+import { setSoundEnabled, useSoundEnabled } from './sounds'
+import { type Rect, flightSpecs, measureAll } from './tableFlights'
 import {
   type MoveOutcome,
   type Seat,
@@ -33,9 +36,12 @@ import {
   SUIT_SYMBOL,
   rankLabel,
   stageProblem,
+  fanLayout,
 } from './model'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
+import { TurnTimer } from './TurnTimer'
+import { useTableMotion } from './useTableMotion'
 
 export interface CardTableProps {
   readonly view: cards.TableView
@@ -63,8 +69,6 @@ export interface CardTableProps {
    */
   readonly watching?: boolean
 }
-
-type Rect = { x: number; y: number; w: number; h: number }
 
 const noop = (): void => undefined
 
@@ -111,7 +115,19 @@ export function CardTable({
   const askToTurn = !landscape && (Platform.OS === 'web' || canLockOrientation)
   const [dismissed, setDismissed] = useState<number | null>(null)
   // Drop targets and where they were on screen when the drag started (mutable, never rendered).
-  const [targets] = useState(() => ({ zones: new Map<string, ZoneView>(), rects: new Map<string, Rect>() }))
+  const [targets] = useState(() => ({
+    zones: new Map<string, ZoneView>(),
+    rects: new Map<string, Rect>(),
+    // Places cards fly between (the stock, the pile, the seats, every combination).
+    anchors: new Map<string, ZoneView>(),
+    // Where a card of yours was when you played it (its centre on screen), so it flies from there.
+    origins: new Map<number, { x: number; y: number }>(),
+  }))
+  const soundOn = useSoundEnabled()
+  const still = useReducedMotion()
+  const flightLayer = useRef<FlightLayerHandle>(null)
+  // Cards you placed on the table as a plan: they show once their flight lands.
+  const [placing, setPlacing] = useState<{ seq: number; ids: readonly number[]; arrive: ReadonlyMap<number, number> } | null>(null)
   const myTeam = cards.teamOfSeat(mySeat)
   const theirTeam: cards.CardTeam = myTeam === 'A' ? 'B' : 'A'
   const over = view.phase === 'over'
@@ -180,7 +196,24 @@ export function CardTable({
     setSeen((v) => ({ ...v, fresh: [] }))
     void Haptics.selectionAsync()
   }
-  const plan_ = (target: StageTarget, ids: readonly number[]): void => {
+  /** Remembers where these cards of yours are now: the point you dropped them at, or their place in your hand. */
+  const noteOrigins = (ids: readonly number[], at?: { x: number; y: number }): void => {
+    if (at) {
+      for (const id of ids) targets.origins.set(id, at)
+      return
+    }
+    const hand = shownHand
+    targets.zones.get('hand')?.measureInWindow((x, y, w) => {
+      const layout = fanLayout(hand.length, Math.max(w, CARD_SIZE.hand.w), CARD_SIZE.hand.w)
+      for (const id of ids) {
+        const index = hand.indexOf(id)
+        if (index < 0) continue
+        const pt = fanPoint(layout, index, w, CARD_SIZE.hand.w, HAND_ROW_H, HAND_PAD_TOP)
+        targets.origins.set(id, { x: x + pt.x + CARD_SIZE.hand.w / 2, y: y + pt.y + CARD_SIZE.hand.h / 2 })
+      }
+    })
+  }
+  const plan_ = (target: StageTarget, ids: readonly number[], at?: { x: number; y: number }): void => {
     if (!myPlay) {
       setError(myTurn ? 'draw_first' : 'not_your_turn')
       return
@@ -198,6 +231,8 @@ export function CardTable({
     }
     setError(null)
     setStaged(next)
+    noteOrigins(ids, at)
+    setPlacing({ seq: (placing?.seq ?? 0) + 1, ids, arrive: new Map(ids.map((id) => [id, FLY_MS - 40])) })
     // Every valid combination goes down at once (no extra button); unfinished ones wait for more cards.
     const ready = next.filter((p) => stagedPlayValid(view.melds, p))
     // A play may never leave just one card: wait for the last card too (going out over several
@@ -218,7 +253,7 @@ export function CardTable({
     } else void Haptics.selectionAsync()
   }
   const toggle = (id: number): void => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  const discard = (id: number): void => {
+  const discard = (id: number, at?: { x: number; y: number }): void => {
     // A throw (double tap or drag) never leaves the card chosen, even when it is refused: the
     // double tap's first tap chose it, and it would slip into the next combination unnoticed.
     setSelected((sel) => sel.filter((x) => x !== id))
@@ -226,6 +261,7 @@ export function CardTable({
       setError(myTurn ? 'draw_first' : 'not_your_turn')
       return
     }
+    noteOrigins([id], at)
     void act({ type: 'discard', card: id })
   }
 
@@ -259,11 +295,92 @@ export function CardTable({
     }
     if (hit === 'discard') {
       if (group.length > 1) setError('one_card')
-      else discard(id)
-    } else if (hit === 'side') plan_('new', group)
-    else if (hit.startsWith('meld:')) plan_(Number(hit.slice(5)), group)
-    else if (hit.startsWith('planned:')) plan_({ planned: Number(hit.slice(8)) }, group)
+      else discard(id, { x, y })
+    } else if (hit === 'side') plan_('new', group, { x, y })
+    else if (hit.startsWith('meld:')) plan_(Number(hit.slice(5)), group, { x, y })
+    else if (hit.startsWith('planned:')) plan_({ planned: Number(hit.slice(8)) }, group, { x, y })
   }
+
+  const anchorRef =
+    (key: string) =>
+    (v: ZoneView | null): void => {
+      if (v) targets.anchors.set(key, v)
+      else targets.anchors.delete(key)
+    }
+  // Sideways the pile strip is wide but short: slightly smaller cards, all of them visible.
+  const pileDims = landscape ? { w: 50, h: 70 } : CARD_SIZE.pile
+  // What moves and sounds for the move that just happened (every seat's, not only yours).
+  const motion = useTableMotion({ view, hands: { [mySeat]: [...shownHand, ...planned] }, staged: planned, me: mySeat, watching })
+  // The latest of what a flight needs to find its ends, for effects that run once per move.
+  const live = useRef({ shownHand, mySeat, plan, pileDims })
+  useLayoutEffect(() => {
+    live.current = { shownHand, mySeat, plan, pileDims }
+  })
+  const launch = (build: (rects: Map<string, Rect>, origin: { x: number; y: number }) => void): void => {
+    const layer = flightLayer.current
+    if (!layer) return
+    const views = new Map<string, ZoneView>(targets.anchors)
+    for (const [key, v] of targets.zones) views.set(key === 'side' ? `side:${myTeam}` : key, v)
+    layer.measure((ox, oy) => measureAll(views, (rects) => build(rects, { x: ox, y: oy })))
+  }
+  const scales = { hand: CARD_SIZE.hand.w / pileDims.w, seat: 0.4, meld: 0.85, morto: 0.5 }
+  useEffect(() => {
+    const flights = motion.plan.flights
+    if (flights.length === 0) return
+    launch((rects, origin) => {
+      const now = live.current
+      const hand = rects.get('hand')
+      const layout = hand ? fanLayout(now.shownHand.length, Math.max(hand.w, CARD_SIZE.hand.w), CARD_SIZE.hand.w) : null
+      flightLayer.current?.launch(
+        flightSpecs(flights, {
+          rects,
+          origin,
+          scales,
+          seatKey: (seat) => (seat === now.mySeat ? 'hand' : `seat${(seat - now.mySeat + 4) % 4}`),
+          open: (seat) => seat === now.mySeat,
+          cardPoint: (_, card) => {
+            const index = now.shownHand.indexOf(card)
+            if (!hand || !layout || index < 0) return null
+            const pt = fanPoint(layout, index, hand.w, CARD_SIZE.hand.w, HAND_ROW_H, HAND_PAD_TOP)
+            return { x: hand.x + pt.x + CARD_SIZE.hand.w / 2, y: hand.y + pt.y + CARD_SIZE.hand.h / 2 }
+          },
+          leftFrom: (_, card) => targets.origins.get(card) ?? null,
+        }),
+      )
+      targets.origins.clear()
+    })
+    // Once per move: `seq` names it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [motion.seq])
+  // Cards you just placed as a plan fly from your hand (or from where you dropped them) to their place.
+  const placingSeq = placing?.seq ?? 0
+  useEffect(() => {
+    if (!placing || still) return
+    launch((rects, origin) => {
+      const now = live.current
+      const specs = placing.ids.flatMap((id, i) => {
+        const from = targets.origins.get(id)
+        const at = now.plan.findIndex((p) => p.cards.includes(id))
+        const play = now.plan[at]
+        const to = play ? rects.get(play.meld === 'new' ? `planned:${at}` : `meld:${play.meld}`) : undefined
+        if (!from || !to) return []
+        return [
+          {
+            card: id,
+            flip: false,
+            delay: i * 30,
+            duration: FLY_MS - 60,
+            from: { x: from.x - origin.x, y: from.y - origin.y, scale: scales.hand },
+            to: { x: to.x + to.w / 2 - origin.x, y: to.y + to.h / 2 - origin.y, scale: scales.meld },
+          },
+        ]
+      })
+      flightLayer.current?.launch(specs)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placingSeq])
+  const arrive = motion.plan.arrive
+  const meldArrive = placing && !still && placing.ids.some((id) => planned.has(id)) ? new Map([...placing.arrive, ...arrive]) : arrive
 
   const status = over
     ? null
@@ -281,8 +398,6 @@ export function CardTable({
       : last && !over
         ? lastMoveText(t, last, seatName(last.seat))
         : null
-  // Sideways the pile strip is wide but short: slightly smaller cards, all of them visible.
-  const pileDims = landscape ? { w: 50, h: 70 } : CARD_SIZE.pile
   const spread = pileSpread(view.discard.length, pileWidth, pileDims.w)
   const pile = spread.shown > 0 ? view.discard.slice(-spread.shown) : []
   const sideLabel = (key: 'table.us' | 'table.them', team: cards.CardTeam): string =>
@@ -297,6 +412,7 @@ export function CardTable({
         active={!over && view.turn === s}
         team={cards.teamOfSeat(s)}
         narrow={narrow}
+        anchor={anchorRef(`seat${offset}`)}
       />
     )
   }
@@ -309,13 +425,19 @@ export function CardTable({
       accessibilityRole="button"
       accessibilityLabel={t('actions.draw')}
       testID="stock">
-      <CardBack w={pileDims.w} h={pileDims.h} count={view.stockCount} />
+      <View ref={anchorRef('stock')} collapsable={false}>
+        <CardBack w={pileDims.w} h={pileDims.h} count={view.stockCount} />
+      </View>
       <Text style={styles.pileLabel}>{t('stock')}</Text>
     </Pressable>
   )
   // The two mortos, crosswise beside the stock: each one shows until a team takes it.
   const mortosEl = (
-    <View style={styles.mortos} accessibilityLabel={t('mortosLeft', { count: view.mortos.filter(Boolean).length })}>
+    <View
+      ref={anchorRef('morto')}
+      collapsable={false}
+      style={styles.mortos}
+      accessibilityLabel={t('mortosLeft', { count: view.mortos.filter(Boolean).length })}>
       {view.mortos.map((left, i) => (
         <View key={i} style={[styles.morto, !left && styles.mortoGone]}>
           {left ? <CardBack w={Math.round(pileDims.h * 0.5)} h={Math.round(pileDims.w * 0.5)} /> : <View style={styles.mortoEmpty} />}
@@ -335,7 +457,11 @@ export function CardTable({
       accessibilityLabel={t('actions.take', { n: formatNumber(view.discard.length) })}
       testID="pile">
       {/* The whole pile, spread so you can see what is in it (newest on top, at the end). */}
-      <View style={[styles.pileSpread, { height: pileDims.h + 6 }]} onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
+      <View
+        ref={anchorRef('pile')}
+        collapsable={false}
+        style={[styles.pileSpread, { height: pileDims.h + 6 }]}
+        onLayout={(e) => setPileWidth(e.nativeEvent.layout.width)}>
         {pile.length === 0 ? <View style={[styles.emptyPile, { width: pileDims.w, height: pileDims.h }]} /> : null}
         {pile.map((id, i) => {
           const j = pileJitter(id)
@@ -343,10 +469,13 @@ export function CardTable({
           return (
             <Animated.View
               key={id}
-              entering={FadeIn.duration(160)}
+              entering={FadeIn.duration(140).delay(arrive.get(id) ?? 0)}
+              exiting={FadeOut.duration(80)}
               layout={LinearTransition.duration(160)}
               style={{ position: 'absolute', left, top: 3 + j.dy, transform: [{ rotate: `${j.rotate}deg` }] }}>
-              <PlayingCard id={id} dims={pileDims} />
+              <View ref={i === pile.length - 1 ? anchorRef('pileTop') : undefined} collapsable={false}>
+                <PlayingCard id={id} dims={pileDims} />
+              </View>
             </Animated.View>
           )
         })}
@@ -365,7 +494,16 @@ export function CardTable({
   const weight = (team: cards.CardTeam): number =>
     30 + view.melds.filter((m) => m.team === team).reduce((n, m) => n + m.cards.length + 3, 0)
   const usWeight = weight(myTeam) + plan.reduce((n, p) => n + p.cards.length, 0)
-  const themMelds = <TableMelds melds={view.melds} team={theirTeam} label={sideLabel('table.them', theirTeam)} weight={weight(theirTeam)} />
+  const themMelds = (
+    <TableMelds
+      melds={view.melds}
+      team={theirTeam}
+      label={sideLabel('table.them', theirTeam)}
+      weight={weight(theirTeam)}
+      anchorRef={anchorRef}
+      arrive={arrive}
+    />
+  )
   const usMelds = (
     <TableMelds
       melds={view.melds}
@@ -375,6 +513,8 @@ export function CardTable({
       onNew={myPlay && selected.length > 0 ? () => plan_('new', selected) : undefined}
       staged={plan}
       zoneRef={zoneRef}
+      anchorRef={anchorRef}
+      arrive={meldArrive}
       onAddTo={myPlay && selected.length > 0 ? (target) => plan_(target, selected) : undefined}
     />
   )
@@ -420,6 +560,7 @@ export function CardTable({
       cards={shownHand}
       selected={selected}
       fresh={fresh}
+      arrive={arrive}
       onTap={watching ? noop : toggle}
       onDoubleTap={watching ? noop : discard}
       onDrop={(id, x, y) => {
@@ -500,7 +641,15 @@ export function CardTable({
     // and the open pile in a lane, and your hand in a tray along the bottom edge.
     const sideSeat = (offset: 1 | 3) => {
       const s = relativeSeat(mySeat, offset)
-      return <TopSeat name={seatName(s)} count={view.handCounts[s] ?? 0} active={!over && view.turn === s} team={cards.teamOfSeat(s)} />
+      return (
+        <TopSeat
+          name={seatName(s)}
+          count={view.handCounts[s] ?? 0}
+          active={!over && view.turn === s}
+          team={cards.teamOfSeat(s)}
+          anchor={anchorRef(`seat${offset}`)}
+        />
+      )
     }
     const partner = relativeSeat(mySeat, 2)
     const scoreBox = (team: cards.CardTeam) => (
@@ -541,10 +690,26 @@ export function CardTable({
                 count={view.handCounts[partner] ?? 0}
                 active={!over && view.turn === partner}
                 team={cards.teamOfSeat(partner)}
+                anchor={anchorRef('seat2')}
               />
               {sideSeat(3)}
             </View>
-            <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
+            {/* On a narrow phone the seats need the room more than the hand number does. */}
+            {window.width >= 700 ? <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text> : null}
+            <Pressable
+              onPress={() => setSoundEnabled(!soundOn)}
+              hitSlop={8}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: soundOn }}
+              accessibilityLabel={t('sound.toggle')}
+              testID="sound-toggle"
+              style={styles.iconButtonSmall}>
+              <Ionicons
+                name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'}
+                size={18}
+                color={soundOn ? ON_FELT : ON_FELT_MUTED}
+              />
+            </Pressable>
             {scoreBox(myTeam)}
             {scoreBox(theirTeam)}
             {onEnd ? (
@@ -618,6 +783,7 @@ export function CardTable({
             </View>
           </View>
         </SafeAreaView>
+        <FlightLayer ref={flightLayer} w={pileDims.w} h={pileDims.h} />
         {sheetEl}
       </View>
     )
@@ -644,6 +810,16 @@ export function CardTable({
           ) : (
             <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
           )}
+          <Pressable
+            onPress={() => setSoundEnabled(!soundOn)}
+            hitSlop={8}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: soundOn }}
+            accessibilityLabel={t('sound.toggle')}
+            testID="sound-toggle"
+            style={styles.iconButtonSmall}>
+            <Ionicons name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'} size={18} color={soundOn ? ON_FELT : ON_FELT_MUTED} />
+          </Pressable>
           {onEnd ? (
             <Pressable
               onPress={onEnd}
@@ -677,6 +853,7 @@ export function CardTable({
           {actionsEl}
         </View>
       </SafeAreaView>
+      <FlightLayer ref={flightLayer} w={pileDims.w} h={pileDims.h} />
       {sheetEl}
     </View>
   )
@@ -689,6 +866,7 @@ function SeatBadge({
   active,
   team,
   narrow,
+  anchor,
 }: {
   name: string
   count: number
@@ -696,6 +874,8 @@ function SeatBadge({
   team: cards.CardTeam
   /** Stacked (avatar over name over cards), for the edges of a sideways table. */
   narrow: boolean
+  /** Their cards: where flying cards leave from and land. */
+  anchor: (view: ZoneView | null) => void
 }) {
   return (
     <View style={[styles.seat, narrow && styles.seatNarrow, active && styles.seatActive]}>
@@ -706,7 +886,9 @@ function SeatBadge({
         {name}
       </Text>
       <View style={styles.seatCards}>
-        <CardBack w={16} h={22} />
+        <View ref={anchor} collapsable={false}>
+          <CardBack w={16} h={22} />
+        </View>
         <Text style={styles.seatCount}>{count}</Text>
       </View>
     </View>
@@ -714,7 +896,19 @@ function SeatBadge({
 }
 
 /** Your partner across the top of the sideways table: avatar, name and how many cards they hold. */
-function TopSeat({ name, count, active, team }: { name: string; count: number; active: boolean; team: cards.CardTeam }) {
+function TopSeat({
+  name,
+  count,
+  active,
+  team,
+  anchor,
+}: {
+  name: string
+  count: number
+  active: boolean
+  team: cards.CardTeam
+  anchor: (view: ZoneView | null) => void
+}) {
   return (
     <View style={styles.topSeat}>
       <View style={[styles.avatar, active && styles.avatarActive, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
@@ -723,7 +917,7 @@ function TopSeat({ name, count, active, team }: { name: string; count: number; a
       <Text style={styles.sideName} numberOfLines={1}>
         {name}
       </Text>
-      <View>
+      <View ref={anchor} collapsable={false}>
         <CardBack w={20} h={28} />
         <View style={styles.countBubble}>
           <Text style={styles.countBubbleText}>{count}</Text>
@@ -786,6 +980,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  iconButtonSmall: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
   scorePill: {
     flex: 1,
     flexDirection: 'row',
