@@ -8,7 +8,7 @@ export type Seat = cards.Seat
 export type CardTeam = cards.CardTeam
 
 /** What a move can come back with: null when it was played, else why not. */
-export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | 'one_card' | null
+export type MoveOutcome = cards.MoveError | 'conflict' | 'failed' | 'one_card' | 'wont_fit' | 'no_combination' | null
 
 const MOVE_ERRORS = new Set<string>([
   'hand_over',
@@ -76,6 +76,35 @@ export function stage(staged: Staged, target: StageTarget, selected: readonly nu
     ? staged.map((p) => (p === existing ? { meld: target, cards: [...keep(p).cards, ...selected] } : keep(p)))
     : [...staged.map(keep), { meld: target, cards: [...selected] }]
   return next.filter((p) => p.cards.length > 0)
+}
+
+/**
+ * Whether these cards can still grow into a combination with more cards: all one rank (a set,
+ * with at most one 2), or one suit with no rank twice (a run; the gaps can be filled later).
+ */
+export function couldBecomeMeld(ids: readonly number[]): boolean {
+  const all = ids.map((id) => cards.cardOf(id))
+  const naturals = all.filter((c) => c.rank !== 2)
+  const twos = all.length - naturals.length
+  if (naturals.length === 0) return true
+  const first = naturals[0]!
+  if (naturals.every((c) => c.rank === first.rank) && twos <= 1) return true
+  // A run: one 2 may be wild, and a 2 of the run's own suit can also sit in it as a plain 2.
+  const offSuitTwos = all.filter((c) => c.rank === 2 && c.suit !== first.suit).length
+  if (twos > 2 || offSuitTwos > 1 || !naturals.every((c) => c.suit === first.suit)) return false
+  return new Set(naturals.map((c) => c.rank)).size === naturals.length
+}
+
+/**
+ * Why cards can't go where you put them, or null when they can: onto a combination on the table
+ * only if it stays a combination; into a new one only if it can still become one.
+ */
+export function stageProblem(melds: readonly cards.TableMeld[], next: Staged, target: StageTarget): 'wont_fit' | 'no_combination' | null {
+  if (typeof target === 'number') {
+    const play = next.find((p) => p.meld === target)
+    return play && !stagedPlayValid(melds, play) ? 'wont_fit' : null
+  }
+  return next.some((p) => p.meld === 'new' && !couldBecomeMeld(p.cards)) ? 'no_combination' : null
 }
 
 /** Fan layout for your hand: how far apart the cards sit, and whether they need two rows. */
@@ -206,8 +235,8 @@ export function meldFit(
   const at = (s: number, dir: MeldDir, tight = 1, floor = 6): MeldFit => {
     const w = Math.round(base.w * s)
     const h = Math.round(base.h * s)
-    // Enough of each covered card to read its corner: a quarter of the height, a third of the width.
-    const reveal = Math.max(floor, Math.round((dir === 'down' ? h * 0.27 : w * 0.34) * tight))
+    // Enough of each covered card to read its corner (rank and suit): about a fifth of the height.
+    const reveal = Math.max(floor, Math.round((dir === 'down' ? h * 0.22 : w * 0.3) * tight))
     return { w, h, reveal, dir }
   }
   // Columns running down, as on a real table; laid across only when columns cannot fit.

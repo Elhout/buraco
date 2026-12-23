@@ -36,7 +36,6 @@ export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', select
   const card = (
     <View style={[styles.card, { width: w, height: h, borderRadius: w * 0.07 }]}>
       <Image source={CARD_FACES[`${c.suit}${c.rank}`]} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
-      {selected ? <View style={[styles.selected, { borderRadius: w * 0.07 }]} /> : null}
     </View>
   )
   if (!onPress) return card
@@ -79,16 +78,6 @@ const styles = StyleSheet.create({
   },
   // No pointer events: on the web the browser would otherwise drag the picture instead of the card.
   fill: { width: '100%', height: '100%', pointerEvents: 'none' },
-  selected: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    // One clear mark for a chosen card: a solid gold frame (no tint over the face).
-    borderWidth: 3,
-    borderColor: '#F2C94C',
-  },
   countWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   countBadge: { backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
   count: { color: '#FFFFFF', fontFamily: font.score, fontSize: 15 },

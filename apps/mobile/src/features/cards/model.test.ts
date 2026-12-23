@@ -2,6 +2,8 @@ import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
 import {
   arrivedCards,
+  couldBecomeMeld,
+  stageProblem,
   pileSpread,
   customOrder,
   secondsLeft,
@@ -197,5 +199,30 @@ describe('pileSpread', () => {
   it('handles an empty or single-card pile', () => {
     expect(pileSpread(0, 200, 56)).toEqual({ step: 0, shown: 0 })
     expect(pileSpread(1, 200, 56)).toEqual({ step: 0, shown: 1 })
+  })
+})
+
+describe('couldBecomeMeld', () => {
+  it('accepts cards that can still grow into a set or a run', () => {
+    expect(couldBecomeMeld([c(7, 'H')])).toBe(true)
+    expect(couldBecomeMeld([c(7, 'H'), c(7, 'S')])).toBe(true)
+    expect(couldBecomeMeld([c(5, 'H'), c(9, 'H')])).toBe(true)
+    expect(couldBecomeMeld([c(5, 'H'), c(2, 'C')])).toBe(true)
+  })
+  it('refuses cards that never can', () => {
+    expect(couldBecomeMeld([c(5, 'H'), c(9, 'S')])).toBe(false)
+    expect(couldBecomeMeld([c(7, 'H'), c(2, 'C'), c(2, 'S')])).toBe(false)
+  })
+})
+
+describe('stageProblem', () => {
+  it('refuses a card that would break a combination on the table', () => {
+    const melds: cards.TableMeld[] = [{ id: 1, team: 'A', kind: 'run', cards: [c(4, 'H'), c(5, 'H'), c(6, 'H')], dirtyLocked: false }]
+    expect(stageProblem(melds, [{ meld: 1, cards: [c(9, 'S')] }], 1)).toBe('wont_fit')
+    expect(stageProblem(melds, [{ meld: 1, cards: [c(7, 'H')] }], 1)).toBeNull()
+  })
+  it('refuses a new combination that can never be one', () => {
+    expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(9, 'S')] }], 'new')).toBe('no_combination')
+    expect(stageProblem([], [{ meld: 'new', cards: [c(5, 'H'), c(6, 'H')] }], 'new')).toBeNull()
   })
 })

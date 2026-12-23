@@ -166,13 +166,9 @@ const HandCard = memo(function HandCard({
         accessibilityRole="button"
         accessibilityLabel={`${rankLabel(c.rank)}${SUIT_SYMBOL[c.suit]}`}
         accessibilityState={{ selected }}
-        style={[styles.slot, { left, top: top - (selected ? 14 : fresh ? 10 : 0) }, moving]}>
+        style={[styles.slot, { left, top: top - (selected ? 22 : 0) }, moving]}>
         <PlayingCard id={id} selected={selected} />
-        {fresh && !selected ? (
-          <View style={styles.fresh}>
-            <View style={styles.freshDot} />
-          </View>
-        ) : null}
+        {fresh ? <View style={styles.freshDot} /> : null}
       </Animated.View>
     </GestureDetector>
   )
@@ -184,22 +180,11 @@ const styles = StyleSheet.create({
   // Always laid out left to right, like cards held in a hand; the drop maths assumes it too.
   fan: { width: '100%', direction: 'ltr' },
   slot: { position: 'absolute' },
-  // A just-drawn card: a bright frame and a dot, so you can see which card you got.
-  fresh: {
-    position: 'absolute',
-    top: -3,
-    bottom: -3,
-    start: -3,
-    end: -3,
-    borderRadius: 7,
-    borderWidth: 3,
-    borderColor: '#4FD18B',
-    alignItems: 'center',
-    pointerEvents: 'none',
-  },
+  // A card you just drew or took: one small dot above it (it also waits at the end of your hand).
   freshDot: {
     position: 'absolute',
-    top: -9,
+    top: -6,
+    alignSelf: 'center',
     width: 12,
     height: 12,
     borderRadius: 6,

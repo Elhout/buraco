@@ -100,7 +100,9 @@
     "conflict": "The table changed before your move arrived. Look again and retry.",
     "failed": "Couldn't reach the server. Check your connection and try again.",
     "not_full": "All four seats must be taken to start.",
-    "one_card": "Drag one card at a time to the pile."
+    "one_card": "Drag one card at a time to the pile.",
+    "wont_fit": "That card doesn't fit this combination.",
+    "no_combination": "These cards can't make a combination together."
   },
   "result": {
     "youWin": "You win the game!",
@@ -144,5 +146,8 @@
   "turnPhone": {
     "title": "Turn your phone sideways",
     "body": "Card tables are played in landscape so every card fits on the screen. If nothing happens, turn on auto-rotate."
-  }
+  },
+  "mortoLabel": "Morto",
+  "mortosLeft_one": "{{count}} morto left",
+  "mortosLeft_other": "{{count}} mortos left"
 }

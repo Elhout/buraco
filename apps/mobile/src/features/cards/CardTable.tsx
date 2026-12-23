@@ -31,6 +31,7 @@ import {
   arrivedCards,
   SUIT_SYMBOL,
   rankLabel,
+  stageProblem,
 } from './model'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
@@ -177,6 +178,13 @@ export function CardTable({
     if (busy) return
     const next = stage(plan, target, ids)
     setSelected([])
+    // A card that can't go there is refused at once and goes back to your hand, with the reason.
+    const problem = stageProblem(view.melds, next, target)
+    if (problem) {
+      setError(problem)
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+      return
+    }
     setError(null)
     setStaged(next)
     // Every valid combination goes down at once (no extra button); unfinished ones wait for more cards.
@@ -281,6 +289,17 @@ export function CardTable({
       <Text style={styles.pileLabel}>{t('stock')}</Text>
     </Pressable>
   )
+  // The two mortos, crosswise beside the stock: each one shows until a team takes it.
+  const mortosEl = (
+    <View style={styles.mortos} accessibilityLabel={t('mortosLeft', { count: view.mortos.filter(Boolean).length })}>
+      {view.mortos.map((left, i) => (
+        <View key={i} style={[styles.morto, !left && styles.mortoGone]}>
+          {left ? <CardBack w={Math.round(pileDims.h * 0.5)} h={Math.round(pileDims.w * 0.5)} /> : <View style={styles.mortoEmpty} />}
+        </View>
+      ))}
+      <Text style={styles.pileLabel}>{t('mortoLabel')}</Text>
+    </View>
+  )
   const discardEl = (
     <Pressable
       ref={zoneRef('discard')}
@@ -313,18 +332,20 @@ export function CardTable({
   const piles = (
     <View style={styles.piles}>
       {stockEl}
+      {mortosEl}
       {discardEl}
     </View>
   )
   // Each side's share of the table grows with its cards on it, so the busier side gets more room.
   const weight = (team: cards.CardTeam): number =>
     30 + view.melds.filter((m) => m.team === team).reduce((n, m) => n + m.cards.length + 3, 0)
+  const usWeight = weight(myTeam) + plan.reduce((n, p) => n + p.cards.length, 0)
   const themMelds = <TableMelds melds={view.melds} team={theirTeam} label={sideLabel('table.them', theirTeam)} weight={weight(theirTeam)} />
   const usMelds = (
     <TableMelds
       melds={view.melds}
       team={myTeam}
-      weight={weight(myTeam) + plan.reduce((n, p) => n + p.cards.length, 0)}
+      weight={usWeight}
       label={sideLabel('table.us', myTeam)}
       onNew={myPlay && selected.length > 0 ? () => plan_('new', selected) : undefined}
       staged={plan}
@@ -506,13 +527,15 @@ export function CardTable({
           <View style={styles.wideMiddle}>
             <View style={styles.edge}>{sideSeat(1)}</View>
             <View style={styles.wideMelds}>
-              <View style={[styles.half, styles.halfPanel]}>{usMelds}</View>
-              <View style={[styles.half, styles.halfPanel]}>{themMelds}</View>
+              {/* Each side's width follows its cards on the table, so a crowded side gets the room. */}
+              <View style={[styles.halfPanel, { flex: usWeight }]}>{usMelds}</View>
+              <View style={[styles.halfPanel, { flex: weight(theirTeam) }]}>{themMelds}</View>
             </View>
             <View style={styles.edge}>{sideSeat(3)}</View>
           </View>
           <View style={styles.wideStrip}>
             {stockEl}
+            {mortosEl}
             {discardEl}
             <View style={styles.laneInfo}>
               {message}
@@ -769,6 +792,10 @@ const styles = StyleSheet.create({
   handNo: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 12 },
   body: { flex: 1 },
   half: { flex: 1 },
+  mortos: { alignItems: 'center', gap: 3 },
+  morto: { alignItems: 'center', justifyContent: 'center' },
+  mortoGone: { opacity: 0.5 },
+  mortoEmpty: { width: 30, height: 20, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.35)' },
   safeWide: { flex: 1 },
   wideTop: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 4 },
   wideTopMiddle: { flex: 1, alignItems: 'center' },
