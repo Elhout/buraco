@@ -7,6 +7,7 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated'
 import { I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatNumber } from '@/lib/format'
+import { holdPage } from '@/lib/holdPage'
 import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientation'
 import { font } from '@/theme/tokens'
 import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
@@ -97,6 +98,8 @@ export function CardTable({
     lockLandscape()
     return lockPortrait
   }, [])
+  // On the web, the page itself must not slide around while you move cards.
+  useEffect(() => holdPage(), [])
   const askToTurn = !landscape && (Platform.OS === 'web' || canLockOrientation)
   const [dismissed, setDismissed] = useState<number | null>(null)
   // Drop targets and where they were on screen when the drag started (mutable, never rendered).
