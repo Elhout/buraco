@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated'
 import { I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
 import { formatNumber } from '@/lib/format'
 import { holdPage } from '@/lib/holdPage'
 import { canLockOrientation, lockLandscape, lockPortrait } from '@/lib/orientation'
@@ -698,6 +699,9 @@ export function CardTable({
     )
     return (
       <View style={styles.root}>
+        {/* Sideways the phone's status bar would sit over the table's top row (the back, sound and end
+            buttons) and take their taps: it hides while the table is open (a swipe brings it back). */}
+        <StatusBar hidden />
         <SafeAreaView style={styles.safeWide} edges={['left', 'right']}>
           <View style={styles.wideTop}>
             <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('back')} style={styles.iconButton}>

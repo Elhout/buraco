@@ -1,5 +1,7 @@
 {
   "title": "Settings",
   "back": "Back",
-  "rules": "House rules"
+  "rules": "House rules",
+  "version": "Version {{version}} · update {{update}}",
+  "builtIn": "built in"
 }

@@ -1,3 +1,5 @@
+import Constants from 'expo-constants'
+import * as Updates from 'expo-updates'
 import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { Card, Screen, SectionTitle, Stack, Text } from '@/components/ui'
@@ -44,10 +46,18 @@ export function SettingsScreen() {
         <ClubConfigSection club={current.club} canEdit={canEdit} />
       </Stack>
       <AccountSection />
+      {/* Which app and which update this phone runs (to check that an update has arrived). */}
+      <Text variant="caption" style={styles.version} testID="app-version">
+        {t('version', {
+          version: Constants.expoConfig?.version ?? '?',
+          update: Updates.updateId ? Updates.updateId.slice(0, 8) : t('builtIn'),
+        })}
+      </Text>
     </Screen>
   )
 }
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  version: { color: color.inkMuted, textAlign: 'center' },
 })
