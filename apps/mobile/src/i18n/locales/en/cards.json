@@ -183,7 +183,14 @@
     "pause": "Pause"
   },
   "sound": {
-    "toggle": "Table sounds"
+    "toggle": "Table sounds",
+    "settings": "Sound",
+    "close": "Close",
+    "effects": "Game sounds",
+    "voices": "Players' voices",
+    "mic": "My microphone",
+    "on": "On",
+    "off": "Off"
   },
   "voice": {
     "micOn": "Mute your microphone",
@@ -196,7 +203,8 @@
       "muted": "Microphone muted",
       "open": "Microphone on",
       "speaking": "Speaking"
-    }
+    },
+    "connecting": "Voice is connecting…"
   },
   "screenshot": {
     "took": "{{name}} took a screenshot",

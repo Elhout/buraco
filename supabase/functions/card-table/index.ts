@@ -22,13 +22,15 @@ const handle = async (req: Request, env: ServiceEnv): Promise<Response> => {
   const admin = createClient(env.supabaseUrl, env.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
-  const { data: auth, error: authError } = await admin.auth.getUser(token)
-  if (authError || !auth.user) return json({ ok: false, error: 'unauthorized' }, 401)
-
   const request = parseTableRequest(await req.json().catch(() => null))
-  if (!request) return json({ ok: false, error: 'invalid_request' }, 400)
-
-  const loaded = await admin.rpc('card_table_load', { p_table_id: request.tableId })
+  // Who is asking and the table are read side by side (one wait, not two: every move feels it).
+  // Nothing about the table is used, or answered, before the caller is known.
+  const [{ data: auth, error: authError }, loaded] = await Promise.all([
+    admin.auth.getUser(token),
+    request ? admin.rpc('card_table_load', { p_table_id: request.tableId }) : Promise.resolve(null),
+  ])
+  if (authError || !auth.user) return json({ ok: false, error: 'unauthorized' }, 401)
+  if (!request || !loaded) return json({ ok: false, error: 'invalid_request' }, 400)
   if (loaded.error) throw new Error(`load failed: ${loaded.error.message}`)
   const decision = decide(loaded.data as LoadedTable | null, auth.user.id, request.action, secureRandom)
   if (!decision.ok) return json({ ok: false, error: decision.error }, decision.status)

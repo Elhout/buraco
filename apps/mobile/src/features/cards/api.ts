@@ -215,27 +215,60 @@ const errorCode = async (context: unknown): Promise<string | null> => {
   }
 }
 
-/** Sends an action to the card-table Edge Function; null when it was played. */
-export async function sendAction(tableId: string, action: TableAction): Promise<MoveOutcome> {
+/** What the card-table Edge Function answers for a played action: the table as it is now and your hand. */
+export interface Played {
+  readonly version: number
+  readonly view: OnlineView
+  readonly hand: number[] | null
+}
+
+const playedOf = (data: unknown): Played | null => {
+  if (typeof data !== 'object' || data === null) return null
+  const d = data as Record<string, unknown>
+  if (typeof d.version !== 'number' || typeof d.view !== 'object' || d.view === null) return null
+  return { version: d.version, view: d.view as OnlineView, hand: Array.isArray(d.hand) ? (d.hand as number[]) : null }
+}
+
+/** Sends an action to the card-table Edge Function; null when it was played (with what it answered). */
+export async function sendAction(tableId: string, action: TableAction, onPlayed?: (played: Played) => void): Promise<MoveOutcome> {
   try {
-    const { error } = await supabase.functions.invoke('card-table', { body: { table_id: tableId, ...action } })
-    if (!error) return null
+    const { data, error } = await supabase.functions.invoke('card-table', { body: { table_id: tableId, ...action } })
+    if (!error) {
+      const played = playedOf(data)
+      if (played && onPlayed) onPlayed(played)
+      return null
+    }
     return outcomeOf(await errorCode((error as { context?: unknown }).context))
   } catch {
     return 'failed'
   }
 }
 
-/** Sends an action and refreshes the table right away (Realtime catches everyone else up). */
+/**
+ * Sends an action and shows its result at once: the server's answer goes straight into the table
+ * and your hand (no second trip to read them back), then both are re-read quietly in the background.
+ * Realtime catches everyone else up.
+ */
 export function useTableActions(tableId: string) {
   const client = useQueryClient()
   return async (action: TableAction): Promise<MoveOutcome> => {
-    const outcome = await sendAction(tableId, action)
-    await Promise.all([
-      client.invalidateQueries({ queryKey: qk.cardWatch(tableId) }),
-      // Refreshes the hand as well: its key starts with the table's.
-      client.invalidateQueries({ queryKey: qk.cardTable(tableId) }),
-    ])
+    // A read already on its way could land after the answer with the table as it was: drop it.
+    const cancelled = client.cancelQueries({ queryKey: qk.cardTable(tableId) })
+    const outcome = await sendAction(tableId, action, (played) => {
+      client.setQueryData<CardTableRow | null>(qk.cardTable(tableId), (row) =>
+        row && row.version < played.version ? { ...row, view: played.view, version: played.version } : row,
+      )
+      if (played.hand) {
+        const cards = played.hand
+        client.setQueryData<{ cards: number[]; version: number } | null>(qk.cardHand(tableId), (h) =>
+          !h || h.version < played.version ? { cards, version: played.version } : h,
+        )
+      }
+    })
+    await cancelled
+    void client.invalidateQueries({ queryKey: qk.cardWatch(tableId) })
+    // Refreshes the hand as well: its key starts with the table's.
+    void client.invalidateQueries({ queryKey: qk.cardTable(tableId) })
     return outcome
   }
 }

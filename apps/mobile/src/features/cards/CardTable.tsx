@@ -14,7 +14,7 @@ import { FlightLayer, type FlightLayerHandle } from './FlightLayer'
 import { HAND_PAD_TOP, HAND_ROW_H, HandFan } from './HandFan'
 import { HandResultSheet } from './HandResultSheet'
 import { FLY_MS, fanPoint } from './motion'
-import { setSoundEnabled, useSoundEnabled } from './sounds'
+import { type SoundAnchor, SoundButton, SoundPanel } from './SoundControls'
 import { type Rect, flightSpecs, measureAll } from './tableFlights'
 import {
   type MoveOutcome,
@@ -38,6 +38,7 @@ import {
   stageProblem,
   fanLayout,
 } from './model'
+import { preloadCardImages } from './cardImages'
 import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
 import { TurnTimer } from './TurnTimer'
@@ -114,6 +115,8 @@ export function CardTable({
     lockLandscape()
     return lockPortrait
   }, [])
+  // Every card picture decoded up front, so a drawn card never shows blank for a moment.
+  useEffect(() => preloadCardImages(), [])
   // On the web, the page itself must not slide around while you move cards.
   useEffect(() => holdPage(), [])
   const askToTurn = !landscape && (Platform.OS === 'web' || canLockOrientation)
@@ -127,7 +130,15 @@ export function CardTable({
     // Where a card of yours was when you played it (its centre on screen), so it flies from there.
     origins: new Map<number, { x: number; y: number }>(),
   }))
-  const soundOn = useSoundEnabled()
+  const [soundPanel, setSoundPanel] = useState<SoundAnchor | null>(null)
+  const [soundButtonAt, setSoundButtonAt] = useState<SoundAnchor | null>(null)
+  // The microphone turned out to be blocked: open the panel, which says so.
+  const micError = voice?.micError ?? false
+  const [sawMicError, setSawMicError] = useState(false)
+  if (micError !== sawMicError) {
+    setSawMicError(micError)
+    if (micError) setSoundPanel(soundButtonAt ?? { x: window.width - 40, y: 4, w: 32, h: 32 })
+  }
   const still = useReducedMotion()
   const flightLayer = useRef<FlightLayerHandle>(null)
   // Cards you placed on the table as a plan: they show once their flight lands.
@@ -157,13 +168,14 @@ export function CardTable({
   const act = async (move: cards.Move, after: Staged = [], onRefused?: Staged): Promise<void> => {
     if (busy) return
     setBusy(true)
+    // Felt at the tap, not when the server answers (online that is a moment later).
+    void Haptics.selectionAsync()
     try {
       const outcome = await onMove(move)
       if (outcome === null) {
         setSelected([])
         setStaged(after)
         setError(null)
-        void Haptics.selectionAsync()
       } else {
         // Refused: put the cards back the way they were, so nothing looks played that was not.
         if (onRefused) setStaged(onRefused)
@@ -706,20 +718,14 @@ export function CardTable({
             </View>
             {/* On a narrow phone the seats need the room more than the hand number does. */}
             {window.width >= 700 ? <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text> : null}
-            <Pressable
-              onPress={() => setSoundEnabled(!soundOn)}
-              hitSlop={8}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: soundOn }}
-              accessibilityLabel={t('sound.toggle')}
-              testID="sound-toggle"
-              style={styles.iconButtonSmall}>
-              <Ionicons
-                name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'}
-                size={18}
-                color={soundOn ? ON_FELT : ON_FELT_MUTED}
-              />
-            </Pressable>
+            <SoundButton
+              voice={voice}
+              open={soundPanel !== null}
+              onPress={(at) => {
+                setSoundButtonAt(at)
+                setSoundPanel((o) => (o ? null : at))
+              }}
+            />
             {scoreBox(myTeam)}
             {scoreBox(theirTeam)}
             {onEnd ? (
@@ -771,7 +777,7 @@ export function CardTable({
               {deadline && !over ? <TurnTimer deadline={deadline} onTimeout={onTimeout} /> : null}
             </View>
             <View style={styles.trayHand}>{handEl}</View>
-            {voice ? (
+            {voice?.canTalk ? (
               <View style={styles.trayVoice}>
                 <VoiceButtons voice={voice} />
               </View>
@@ -800,6 +806,7 @@ export function CardTable({
           </View>
         </SafeAreaView>
         <FlightLayer ref={flightLayer} w={pileDims.w} h={pileDims.h} />
+        {soundPanel ? <SoundPanel voice={voice} at={soundPanel} onClose={() => setSoundPanel(null)} /> : null}
         {sheetEl}
       </View>
     )
@@ -826,17 +833,15 @@ export function CardTable({
           ) : (
             <Text style={styles.handNo}>{t('handNo', { n: formatNumber(view.handNo) })}</Text>
           )}
-          <Pressable
-            onPress={() => setSoundEnabled(!soundOn)}
-            hitSlop={8}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: soundOn }}
-            accessibilityLabel={t('sound.toggle')}
-            testID="sound-toggle"
-            style={styles.iconButtonSmall}>
-            <Ionicons name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'} size={18} color={soundOn ? ON_FELT : ON_FELT_MUTED} />
-          </Pressable>
-          {voice ? <VoiceButtons voice={voice} row /> : null}
+          <SoundButton
+            voice={voice}
+            open={soundPanel !== null}
+            onPress={(at) => {
+              setSoundButtonAt(at)
+              setSoundPanel((o) => (o ? null : at))
+            }}
+          />
+          {voice?.canTalk ? <VoiceButtons voice={voice} row /> : null}
           {onEnd ? (
             <Pressable
               onPress={onEnd}
@@ -871,6 +876,7 @@ export function CardTable({
         </View>
       </SafeAreaView>
       <FlightLayer ref={flightLayer} w={pileDims.w} h={pileDims.h} />
+      {soundPanel ? <SoundPanel voice={voice} at={soundPanel} onClose={() => setSoundPanel(null)} /> : null}
       {sheetEl}
     </View>
   )
@@ -964,39 +970,27 @@ function VoiceMark({ state }: { state: SeatVoice }) {
   )
 }
 
-/** Your microphone (muted until you tap it; not shown to someone watching) and the others' sound. */
+/** Your microphone, one tap away (muted until you tap it; never shown to someone watching). The others' voices and the game sounds are in the sound panel. */
 function VoiceButtons({ voice, row = false }: { voice: TableVoice; row?: boolean }) {
   const { t } = useTranslation('cards')
-  const micOn = voice.canTalk && !voice.muted
+  const micOn = !voice.muted
   return (
     <View style={[styles.voiceButtons, row && styles.voiceButtonsRow]}>
-      {voice.canTalk ? (
-        <Pressable
-          onPress={voice.toggleMic}
-          hitSlop={4}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: micOn }}
-          accessibilityLabel={t(voice.micError ? 'voice.micBlocked' : micOn ? 'voice.micOn' : 'voice.micOff')}
-          testID="voice-mic"
-          style={[
-            styles.voiceButton,
-            micOn && styles.voiceButtonOn,
-            voice.speaking && styles.voiceButtonSpeaking,
-            voice.micError && styles.voiceButtonError,
-          ]}>
-          <Ionicons name={micOn ? 'mic' : 'mic-off'} size={17} color={micOn ? '#123A29' : ON_FELT} />
-        </Pressable>
-      ) : null}
       <Pressable
-        onPress={voice.toggleSpeaker}
-        hitSlop={4}
+        onPress={voice.toggleMic}
+        hitSlop={6}
         accessibilityRole="switch"
-        accessibilityState={{ checked: !voice.deaf }}
-        accessibilityLabel={t(voice.deaf ? 'voice.speakerOff' : 'voice.speakerOn')}
-        testID="voice-speaker"
-        style={[styles.voiceButton, voice.deaf && styles.voiceButtonDeaf]}>
-        <Ionicons name="headset" size={17} color={voice.deaf ? ON_FELT_MUTED : '#F2C94C'} />
-        {voice.deaf ? <View style={styles.strike} /> : null}
+        accessibilityState={{ checked: micOn }}
+        accessibilityLabel={t(voice.micError ? 'voice.micBlocked' : micOn ? 'voice.micOn' : 'voice.micOff')}
+        testID="voice-mic"
+        style={[
+          styles.voiceButton,
+          micOn && styles.voiceButtonOn,
+          voice.speaking && styles.voiceButtonSpeaking,
+          voice.micError && styles.voiceButtonError,
+          voice.connecting && styles.voiceButtonWaiting,
+        ]}>
+        <Ionicons name={micOn ? 'mic' : 'mic-off'} size={17} color={micOn ? '#123A29' : ON_FELT} />
       </Pressable>
     </View>
   )
@@ -1055,7 +1049,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44 },
   iconButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  iconButtonSmall: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
   scorePill: {
     flex: 1,
     flexDirection: 'row',
@@ -1160,9 +1153,7 @@ const styles = StyleSheet.create({
   voiceButtonOn: { backgroundColor: '#F2C94C', borderColor: '#F2C94C' },
   voiceButtonSpeaking: { borderColor: '#4FD18B', borderWidth: 2.5 },
   voiceButtonError: { borderColor: '#FF8A7A' },
-  voiceButtonDeaf: { borderColor: 'rgba(244,239,226,0.25)' },
-  // A line through the headset: the others' sound is off.
-  strike: { position: 'absolute', width: 2, height: 24, borderRadius: 1, backgroundColor: '#FF8A7A', transform: [{ rotate: '45deg' }] },
+  voiceButtonWaiting: { borderStyle: 'dashed' },
   voiceMark: {
     position: 'absolute',
     end: -7,

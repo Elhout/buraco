@@ -1,3 +1,6 @@
+import { Image, type ImageRef } from 'expo-image'
+import { Platform } from 'react-native'
+
 // Card face images (public domain, see assets/cards/README.md), by suit and rank (1 = ace).
 // Static requires so the bundler includes every image.
 
@@ -60,3 +63,23 @@ export const CARD_BACKS = {
   red: require('../../../assets/cards/B2.png'),
   black: require('../../../assets/cards/B1.png'),
 } as const satisfies Record<string, number>
+
+// The first time a card shows, its picture is decoded and the card stays blank (white) for a
+// moment: noticeable when a card is drawn or a morto taken. So every picture is decoded once, when a
+// table opens, and cards show the decoded picture from then on.
+const decoded = new Map<number, ImageRef>()
+let preloading = false
+
+/** Decodes every card picture (once per app run; call when a table opens). */
+export function preloadCardImages(): void {
+  if (preloading || Platform.OS === 'web') return
+  preloading = true
+  for (const source of [...Object.values(CARD_FACES), ...Object.values(CARD_BACKS)]) {
+    Image.loadAsync(source)
+      .then((ref) => decoded.set(source, ref))
+      .catch(() => undefined)
+  }
+}
+
+/** The decoded picture when it is ready, else the file (which then decodes as usual). */
+export const cardSource = (source: number): ImageRef | number => decoded.get(source) ?? source

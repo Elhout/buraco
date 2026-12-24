@@ -3,7 +3,7 @@ import { Image } from 'expo-image'
 import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { font } from '@/theme/tokens'
-import { CARD_BACKS, CARD_FACES } from './cardImages'
+import { CARD_BACKS, CARD_FACES, cardSource } from './cardImages'
 import { SUIT_SYMBOL, rankLabel } from './model'
 
 /**
@@ -35,7 +35,13 @@ export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', select
   const c = cards.cardOf(id)
   const card = (
     <View style={[styles.card, { width: w, height: h, borderRadius: w * 0.07 }]}>
-      <Image source={CARD_FACES[`${c.suit}${c.rank}`]} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
+      <Image
+        source={cardSource(CARD_FACES[`${c.suit}${c.rank}`])}
+        style={styles.fill}
+        contentFit="fill"
+        draggable={false}
+        cachePolicy="memory"
+      />
     </View>
   )
   if (!onPress) return card
@@ -54,7 +60,7 @@ export const PlayingCard = memo(function PlayingCard({ id, size = 'hand', select
 export function CardBack({ w, h, count }: { w: number; h: number; count?: number }) {
   return (
     <View style={[styles.card, { width: w, height: h, borderRadius: w * 0.07 }]}>
-      <Image source={CARD_BACKS.red} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
+      <Image source={cardSource(CARD_BACKS.red)} style={styles.fill} contentFit="fill" draggable={false} cachePolicy="memory" />
       {count !== undefined ? (
         <View style={styles.countWrap}>
           <View style={styles.countBadge}>

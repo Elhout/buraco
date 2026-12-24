@@ -15,6 +15,8 @@ export interface TableVoice {
   /** False for someone watching: they can listen, never talk. */
   readonly canTalk: boolean
   readonly micError: boolean
+  /** Voice is still joining the table (a tap now is kept and applied once it has). */
+  readonly connecting: boolean
   readonly speaking: boolean
   readonly toggleMic: () => void
   readonly toggleSpeaker: () => void
@@ -56,6 +58,13 @@ export function useTableVoice({
 }): TableVoice | null {
   const [state, setState] = useState<VoiceState>(IDLE)
   const room = useRef<VoiceRoom | null>(null)
+  // What you asked for before voice had joined (the first seconds at a table): applied once it has.
+  const [wanted, setWanted] = useState({ muted: true, deaf: false })
+  const wantedNow = useRef(wanted)
+  useEffect(() => {
+    wantedNow.current = wanted
+  })
+  const [ready, setReady] = useState(false)
   const seated = useRef(seats)
   useEffect(() => {
     seated.current = seats
@@ -87,6 +96,9 @@ export function useTableVoice({
       })
       room.current = voice
       routeToSpeaker()
+      if (wantedNow.current.deaf) voice.setDeaf(true)
+      if (!wantedNow.current.muted) void voice.setMuted(false)
+      setReady(true)
       channel.on('broadcast', { event: 'signal' }, ({ payload }) => {
         const msg = parseSignal(payload)
         if (msg) voice?.handle(msg)
@@ -107,22 +119,34 @@ export function useTableVoice({
       room.current = null
       void supabase.removeChannel(channel)
       setState(IDLE)
+      setReady(false)
+      setWanted({ muted: true, deaf: false })
     }
   }, [on, tableId, me, role])
 
   if (!on) return null
+  const live = ready
+  const muted = live ? state.muted : wanted.muted
+  const deaf = live ? state.deaf : wanted.deaf
   return {
-    muted: state.muted,
-    deaf: state.deaf,
+    muted,
+    deaf,
     canTalk: role === 'player',
     micError: state.micError,
+    connecting: !live,
     speaking: state.speaking,
-    toggleMic: () => void room.current?.setMuted(!state.muted),
-    toggleSpeaker: () => room.current?.setDeaf(!state.deaf),
+    toggleMic: () => {
+      if (room.current) void room.current.setMuted(!room.current.state.muted)
+      else setWanted((w) => ({ ...w, muted: !w.muted }))
+    },
+    toggleSpeaker: () => {
+      if (room.current) room.current.setDeaf(!room.current.state.deaf)
+      else setWanted((w) => ({ ...w, deaf: !w.deaf }))
+    },
     seat: (seat) => {
       const userId = seats.find((s) => s.seat === seat)?.userId
       if (!userId) return 'off'
-      if (userId === me) return role !== 'player' ? 'off' : state.muted ? 'muted' : state.speaking ? 'speaking' : 'open'
+      if (userId === me) return role !== 'player' ? 'off' : muted ? 'muted' : state.speaking ? 'speaking' : 'open'
       const peer = state.peers[userId]
       if (!peer || peer.role !== 'player' || !peer.connected) return 'off'
       return peer.muted ? 'muted' : peer.speaking ? 'speaking' : 'open'
