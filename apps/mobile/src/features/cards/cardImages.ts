@@ -68,13 +68,42 @@ export const CARD_BACKS = {
 // moment: noticeable when a card is drawn or a morto taken. So every picture is decoded once, when a
 // table opens, and cards show the decoded picture from then on.
 const decoded = new Map<number, ImageRef>()
+// Browser pictures held on to, so they stay decoded.
+const kept: HTMLImageElement[] = []
+
+/** A bundled picture's address in the web build (the bundler gives a path, or an object with one). */
+const webUri = (source: unknown): string | null => {
+  if (typeof source === 'string') return source
+  if (typeof source === 'object' && source !== null) {
+    const o = source as { uri?: unknown; default?: unknown }
+    if (typeof o.uri === 'string') return o.uri
+    if (typeof o.default === 'string') return o.default
+  }
+  return null
+}
 let preloading = false
 
 /** Decodes every card picture (once per app run; call when a table opens). */
 export function preloadCardImages(): void {
-  if (preloading || Platform.OS === 'web') return
+  if (preloading) return
   preloading = true
-  for (const source of [...Object.values(CARD_FACES), ...Object.values(CARD_BACKS)]) {
+  const sources = [...Object.values(CARD_FACES), ...Object.values(CARD_BACKS)]
+  if (Platform.OS === 'web') {
+    // In a browser (the iPhone app is the web app) each picture is fetched and decoded ahead, and
+    // kept, so the browser has it ready the moment a card turns up.
+    if (typeof window === 'undefined' || typeof window.Image !== 'function') return
+    for (const source of sources) {
+      const uri = webUri(source)
+      if (!uri) continue
+      const img = new window.Image()
+      img.decoding = 'async'
+      img.src = uri
+      void img.decode?.().catch(() => undefined)
+      kept.push(img)
+    }
+    return
+  }
+  for (const source of sources) {
     Image.loadAsync(source)
       .then((ref) => decoded.set(source, ref))
       .catch(() => undefined)

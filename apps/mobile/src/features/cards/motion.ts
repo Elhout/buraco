@@ -69,7 +69,7 @@ export interface MotionOptions {
 export const NO_MOTION: MotionPlan = { flights: [], sounds: [], arrive: new Map() }
 
 /** How long one card takes to cross the table. */
-export const FLY_MS = 260
+export const FLY_MS = 200
 const DEAL_STEP_MS = 45
 const DEAL_ROUNDS = 3
 const STAGGER_MS = 35

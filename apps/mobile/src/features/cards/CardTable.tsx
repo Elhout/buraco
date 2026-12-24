@@ -442,7 +442,8 @@ export function CardTable({
     <Pressable
       disabled={!myDraw || busy}
       onPress={() => void act({ type: 'draw' })}
-      style={[styles.pile, myDraw && styles.glow]}
+      // Pressed, the stock dips at once: the tap is seen before the card has flown.
+      style={({ pressed }) => [styles.pile, myDraw && styles.glow, pressed && styles.pressedPile]}
       accessibilityRole="button"
       accessibilityLabel={t('actions.draw')}
       testID="stock">
@@ -1212,6 +1213,7 @@ const styles = StyleSheet.create({
   discard: { flex: 1 },
   pileSpread: { alignSelf: 'stretch' },
   glow: { backgroundColor: 'rgba(242,201,76,0.25)' },
+  pressedPile: { opacity: 0.7, transform: [{ scale: 0.95 }] },
   pileLabel: { color: ON_FELT_MUTED, fontFamily: font.medium, fontSize: 10 },
   emptyPile: {
     width: CARD_SIZE.pile.w,
