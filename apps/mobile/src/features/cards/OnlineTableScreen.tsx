@@ -1,5 +1,6 @@
 import { cards } from '@buraco/shared'
 import { router, useLocalSearchParams } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -12,6 +13,8 @@ import { useConnectionAlert } from '@/lib/realtime'
 import { color, radius, space, teamColor } from '@/theme/tokens'
 import { type CardTableRow, endTable, leaveTable, sitAt, useCardTable, useMyWatch, useTableActions, watchSeat } from './api'
 import { CardTable } from './CardTable'
+import { useReportScreenshots, useScreenshotNotices } from './screenshots'
+import { useTableVoice } from './voice/useTableVoice'
 
 /**
  * /cards/table/[id]: an online table. Waiting: pick a seat (seats 0 and 2 are team A, 1 and 3
@@ -31,6 +34,17 @@ export function OnlineTableScreen() {
   const watch = useMyWatch(tableId, me)
   const down = useConnectionAlert(realtime)
   const [ending, setEnding] = useState(false)
+  // At the table (the card table is on screen): as one of the four, or watching one of them.
+  const seatedAs = table.data?.seats.find((s) => s.userId === me)?.seat ?? null
+  const status = table.data?.status
+  const role = seatedAs !== null ? 'player' : (watch.data ?? null) !== null ? 'watcher' : null
+  const atTable =
+    !!table.data?.view && !!hand.data && role !== null && (status === 'playing' || (status === 'finished' && role === 'player'))
+  // Voice between the people at the table: microphones start muted; watchers only listen.
+  const voice = useTableVoice({ tableId, me, role, seats: table.data?.seats ?? [], enabled: atTable })
+  // A screenshot on any phone at the table is announced to everyone there.
+  useReportScreenshots(tableId, atTable)
+  const shot = useScreenshotNotices(tableId, atTable)
 
   const header = <BackButton label={t('back')} fallback="/cards" />
   const row = table.data
@@ -109,6 +123,16 @@ export function OnlineTableScreen() {
   }
 
   const seatName = (seat: cards.Seat): string => nameOf(row.seats.find((s) => s.seat === seat)?.userId ?? null)
+  const shotToast = shot ? (
+    <View style={styles.toastWrap} pointerEvents="none">
+      <View style={styles.toast} accessibilityRole="alert" testID="screenshot-toast">
+        <Ionicons name="camera" size={15} color="#1E1A10" />
+        <Text style={styles.toastText} numberOfLines={2}>
+          {shot.userId === me ? t('screenshot.you') : t('screenshot.took', { name: nameOf(shot.userId) })}
+        </Text>
+      </View>
+    </View>
+  ) : null
 
   if (mySeat === null) {
     // Not one of the four: watch one player (their hand only), chosen once for this table.
@@ -132,27 +156,32 @@ export function OnlineTableScreen() {
       )
     }
     return (
-      <CardTable
-        view={row.view}
-        myHand={hand.data.cards}
-        mySeat={watched}
-        seatName={seatName}
-        onMove={() => 'not_your_turn'}
-        deadline={row.view.deadline ?? null}
-        onNextHand={() => undefined}
-        onGameOver={() => router.replace('/cards')}
-        gameOverLabel={t('online.backToCards')}
-        onBack={() => router.replace('/cards')}
-        notice={
-          <>
-            {notice}
-            <Text style={styles.watching} numberOfLines={1}>
-              {t('watch.watching', { name: seatName(watched) })}
-            </Text>
-          </>
-        }
-        watching
-      />
+      <>
+        <CardTable
+          view={row.view}
+          myHand={hand.data.cards}
+          mySeat={watched}
+          seatName={seatName}
+          onMove={() => 'not_your_turn'}
+          deadline={row.view.deadline ?? null}
+          onNextHand={() => undefined}
+          onGameOver={() => router.replace('/cards')}
+          gameOverLabel={t('online.backToCards')}
+          onBack={() => router.replace('/cards')}
+          notice={
+            <>
+              {notice}
+              <Text style={styles.watching} numberOfLines={1}>
+                {t('watch.watching', { name: seatName(watched) })}
+                {voice ? ` · ${t('voice.listenOnly')}` : ''}
+              </Text>
+            </>
+          }
+          watching
+          voice={voice}
+        />
+        {shotToast}
+      </>
     )
   }
 
@@ -173,8 +202,21 @@ export function OnlineTableScreen() {
         gameOverLabel={t('online.backToCards')}
         onBack={() => router.replace('/cards')}
         onEnd={() => setEnding(true)}
-        notice={notice}
+        notice={
+          voice?.micError ? (
+            <>
+              {notice}
+              <Text style={styles.watching} numberOfLines={2}>
+                {t('voice.micBlocked')}
+              </Text>
+            </>
+          ) : (
+            notice
+          )
+        }
+        voice={voice}
       />
+      {shotToast}
       {endSheet}
     </>
   )
@@ -397,4 +439,17 @@ const styles = StyleSheet.create({
   seat: { flex: 1, padding: space.md, borderRadius: radius.md, borderWidth: 1, gap: space.xxs, minHeight: 72, justifyContent: 'center' },
   mySeat: { borderWidth: 2, backgroundColor: color.raised },
   watching: { color: '#F2C94C', fontSize: 12, textAlign: 'center', paddingVertical: 2 },
+  // The screenshot notice floats over the top of the table and never takes a touch.
+  toastWrap: { position: 'absolute', top: 44, start: 0, end: 0, alignItems: 'center' },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: '80%',
+    backgroundColor: '#F2C94C',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  toastText: { color: '#1E1A10', fontSize: 13, fontWeight: '600', flexShrink: 1 },
 })

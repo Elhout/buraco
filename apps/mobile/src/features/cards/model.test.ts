@@ -2,6 +2,7 @@ import { cards } from '@buraco/shared'
 import { describe, expect, it } from 'vitest'
 import {
   handStart,
+  newestSince,
   arrivedCards,
   couldBecomeMeld,
   stageProblem,
@@ -239,5 +240,18 @@ describe('handStart (replay: skip a hand)', () => {
     expect(handStart(frames, 4, -1)).toBe(3)
     expect(handStart(frames, 3, -1)).toBe(0)
     expect(handStart(frames, 0, -1)).toBe(0)
+  })
+})
+
+describe('screenshot notices', () => {
+  const rows = [
+    { id: 7, userId: 'b' },
+    { id: 9, userId: 'a' },
+    { id: 4, userId: 'c' },
+  ]
+  it('shows the newest notice that arrived after the table was opened, and nothing older', () => {
+    expect(newestSince(rows, 4)).toEqual({ id: 9, userId: 'a' })
+    expect(newestSince(rows, 9)).toBeNull()
+    expect(newestSince([], 0)).toBeNull()
   })
 })

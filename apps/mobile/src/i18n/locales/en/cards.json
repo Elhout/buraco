@@ -184,5 +184,22 @@
   },
   "sound": {
     "toggle": "Table sounds"
+  },
+  "voice": {
+    "micOn": "Mute your microphone",
+    "micOff": "Unmute your microphone",
+    "speakerOn": "Mute the others' voices",
+    "speakerOff": "Hear the others' voices",
+    "micBlocked": "The microphone is not available. Allow it in your phone's settings to talk.",
+    "listenOnly": "You are watching: you can listen, not talk.",
+    "seat": {
+      "muted": "Microphone muted",
+      "open": "Microphone on",
+      "speaking": "Speaking"
+    }
+  },
+  "screenshot": {
+    "took": "{{name}} took a screenshot",
+    "you": "You took a screenshot. Everyone at the table sees this notice."
   }
 }

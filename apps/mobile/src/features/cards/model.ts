@@ -317,3 +317,17 @@ export function handStart(frames: readonly { readonly view: { readonly handNo: n
   }
   return k
 }
+
+/** How long a "took a screenshot" notice stays on the table. */
+export const SCREENSHOT_NOTICE_MS = 6000
+
+export interface ScreenshotNotice {
+  readonly id: number
+  readonly userId: string
+}
+
+/** The newest notice that came in after the table was opened (`known` is the newest one seen before, or already shown). */
+export const newestSince = (rows: readonly ScreenshotNotice[], known: number): ScreenshotNotice | null => {
+  const newest = rows.reduce<ScreenshotNotice | null>((best, r) => (best === null || r.id > best.id ? r : best), null)
+  return newest && newest.id > known ? newest : null
+}

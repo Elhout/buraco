@@ -42,6 +42,7 @@ import { CARD_SIZE, CardBack, FELT, PlayingCard } from './PlayingCard'
 import { ON_FELT, ON_FELT_MUTED, TableMelds, type ZoneView } from './TableMelds'
 import { TurnTimer } from './TurnTimer'
 import { useTableMotion } from './useTableMotion'
+import type { SeatVoice, TableVoice } from './voice/useTableVoice'
 
 export interface CardTableProps {
   readonly view: cards.TableView
@@ -68,6 +69,8 @@ export interface CardTableProps {
    * cannot move, deal or end the table.
    */
   readonly watching?: boolean
+  /** Live voice at this table (online tables only): the buttons, and who is muted or speaking. */
+  readonly voice?: TableVoice | null
 }
 
 const noop = (): void => undefined
@@ -93,6 +96,7 @@ export function CardTable({
   deadline,
   onTimeout,
   watching = false,
+  voice = null,
 }: CardTableProps) {
   const { t } = useTranslation('cards')
   const [selected, setSelected] = useState<number[]>([])
@@ -413,6 +417,7 @@ export function CardTable({
         team={cards.teamOfSeat(s)}
         narrow={narrow}
         anchor={anchorRef(`seat${offset}`)}
+        voice={voice?.seat(s) ?? 'off'}
       />
     )
   }
@@ -648,6 +653,7 @@ export function CardTable({
           active={!over && view.turn === s}
           team={cards.teamOfSeat(s)}
           anchor={anchorRef(`seat${offset}`)}
+          voice={voice?.seat(s) ?? 'off'}
         />
       )
     }
@@ -691,6 +697,7 @@ export function CardTable({
                 active={!over && view.turn === partner}
                 team={cards.teamOfSeat(partner)}
                 anchor={anchorRef('seat2')}
+                voice={voice?.seat(partner) ?? 'off'}
               />
               {sideSeat(3)}
             </View>
@@ -756,10 +763,16 @@ export function CardTable({
             <View style={styles.trayMe}>
               <View style={[styles.avatar, myTurn && styles.avatarActive, { borderColor: myTeam === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
                 <Text style={styles.avatarText}>{seatName(mySeat).slice(0, 1).toUpperCase()}</Text>
+                <VoiceMark state={voice?.seat(mySeat) ?? 'off'} />
               </View>
               {deadline && !over ? <TurnTimer deadline={deadline} onTimeout={onTimeout} /> : null}
             </View>
             <View style={styles.trayHand}>{handEl}</View>
+            {voice ? (
+              <View style={styles.trayVoice}>
+                <VoiceButtons voice={voice} />
+              </View>
+            ) : null}
             <View style={styles.traySorts}>
               {(['suit', 'rank', 'custom'] as const).map((k) => (
                 <Pressable
@@ -820,6 +833,7 @@ export function CardTable({
             style={styles.iconButtonSmall}>
             <Ionicons name={soundOn ? 'volume-high-outline' : 'volume-mute-outline'} size={18} color={soundOn ? ON_FELT : ON_FELT_MUTED} />
           </Pressable>
+          {voice ? <VoiceButtons voice={voice} row /> : null}
           {onEnd ? (
             <Pressable
               onPress={onEnd}
@@ -867,6 +881,7 @@ function SeatBadge({
   team,
   narrow,
   anchor,
+  voice,
 }: {
   name: string
   count: number
@@ -876,11 +891,13 @@ function SeatBadge({
   narrow: boolean
   /** Their cards: where flying cards leave from and land. */
   anchor: (view: ZoneView | null) => void
+  voice: SeatVoice
 }) {
   return (
     <View style={[styles.seat, narrow && styles.seatNarrow, active && styles.seatActive]}>
       <View style={[styles.avatar, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
         <Text style={styles.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
+        <VoiceMark state={voice} />
       </View>
       <Text style={[styles.seatName, narrow && styles.seatNameNarrow]} numberOfLines={1}>
         {name}
@@ -902,17 +919,20 @@ function TopSeat({
   active,
   team,
   anchor,
+  voice,
 }: {
   name: string
   count: number
   active: boolean
   team: cards.CardTeam
   anchor: (view: ZoneView | null) => void
+  voice: SeatVoice
 }) {
   return (
     <View style={styles.topSeat}>
       <View style={[styles.avatar, active && styles.avatarActive, { borderColor: team === 'A' ? '#E58A5B' : '#7FA8D9' }]}>
         <Text style={styles.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
+        <VoiceMark state={voice} />
       </View>
       <Text style={styles.sideName} numberOfLines={1}>
         {name}
@@ -923,6 +943,58 @@ function TopSeat({
           <Text style={styles.countBubbleText}>{count}</Text>
         </View>
       </View>
+    </View>
+  )
+}
+
+/** Beside a player's avatar: their microphone is muted, open, or they are speaking right now. */
+function VoiceMark({ state }: { state: SeatVoice }) {
+  const { t } = useTranslation('cards')
+  if (state === 'off') return null
+  return (
+    <View
+      style={[styles.voiceMark, state !== 'muted' && styles.voiceMarkOpen, state === 'speaking' && styles.voiceMarkSpeaking]}
+      accessibilityLabel={t(`voice.seat.${state}`)}
+      testID={`voice-${state}`}>
+      <Ionicons name={state === 'muted' ? 'mic-off' : 'mic'} size={9} color={state === 'muted' ? ON_FELT_MUTED : '#123A29'} />
+    </View>
+  )
+}
+
+/** Your microphone (muted until you tap it; not shown to someone watching) and the others' sound. */
+function VoiceButtons({ voice, row = false }: { voice: TableVoice; row?: boolean }) {
+  const { t } = useTranslation('cards')
+  const micOn = voice.canTalk && !voice.muted
+  return (
+    <View style={[styles.voiceButtons, row && styles.voiceButtonsRow]}>
+      {voice.canTalk ? (
+        <Pressable
+          onPress={voice.toggleMic}
+          hitSlop={4}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: micOn }}
+          accessibilityLabel={t(voice.micError ? 'voice.micBlocked' : micOn ? 'voice.micOn' : 'voice.micOff')}
+          testID="voice-mic"
+          style={[
+            styles.voiceButton,
+            micOn && styles.voiceButtonOn,
+            voice.speaking && styles.voiceButtonSpeaking,
+            voice.micError && styles.voiceButtonError,
+          ]}>
+          <Ionicons name={micOn ? 'mic' : 'mic-off'} size={17} color={micOn ? '#123A29' : ON_FELT} />
+        </Pressable>
+      ) : null}
+      <Pressable
+        onPress={voice.toggleSpeaker}
+        hitSlop={4}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: !voice.deaf }}
+        accessibilityLabel={t(voice.deaf ? 'voice.speakerOff' : 'voice.speakerOn')}
+        testID="voice-speaker"
+        style={[styles.voiceButton, voice.deaf && styles.voiceButtonDeaf]}>
+        <Ionicons name="headset" size={17} color={voice.deaf ? ON_FELT_MUTED : '#F2C94C'} />
+        {voice.deaf ? <View style={styles.strike} /> : null}
+      </Pressable>
     </View>
   )
 }
@@ -1068,6 +1140,40 @@ const styles = StyleSheet.create({
   trayMe: { width: 60, alignItems: 'center', gap: 4, paddingTop: 10 },
   trayHand: { flex: 1 },
   traySorts: { width: 40, alignItems: 'center', gap: 4, paddingTop: 6 },
+  trayVoice: { width: 38, alignItems: 'center', paddingTop: 6 },
+  voiceButtons: { gap: 4, alignItems: 'center' },
+  voiceButtonsRow: { flexDirection: 'row' },
+  voiceButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(244,239,226,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  voiceButtonOn: { backgroundColor: '#F2C94C', borderColor: '#F2C94C' },
+  voiceButtonSpeaking: { borderColor: '#4FD18B', borderWidth: 2.5 },
+  voiceButtonError: { borderColor: '#FF8A7A' },
+  voiceButtonDeaf: { borderColor: 'rgba(244,239,226,0.25)' },
+  // A line through the headset: the others' sound is off.
+  strike: { position: 'absolute', width: 2, height: 24, borderRadius: 1, backgroundColor: '#FF8A7A', transform: [{ rotate: '45deg' }] },
+  voiceMark: {
+    position: 'absolute',
+    end: -7,
+    bottom: -6,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#123A29',
+    borderWidth: 1,
+    borderColor: 'rgba(244,239,226,0.45)',
+  },
+  voiceMarkOpen: { backgroundColor: '#F2C94C', borderColor: '#F2C94C' },
+  voiceMarkSpeaking: { backgroundColor: '#4FD18B', borderColor: '#FFFFFF', transform: [{ scale: 1.25 }] },
   sortSquare: {
     width: 30,
     height: 20,

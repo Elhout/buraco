@@ -24,6 +24,30 @@ const SUPABASE_STUB = `
   create function auth.jwt() returns jsonb language sql stable as $$
     select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
   $$;
+  -- Realtime's broadcast tables and helpers (private channels are authorized by RLS on
+  -- realtime.messages; realtime.send broadcasts from the database). Realtime sets the topic it is
+  -- checking; tests set realtime.topic themselves.
+  create schema realtime;
+  create table realtime.messages (
+    id bigint generated always as identity primary key,
+    topic text not null,
+    extension text not null default 'broadcast',
+    payload jsonb,
+    event text,
+    private boolean default false,
+    inserted_at timestamptz not null default now()
+  );
+  alter table realtime.messages enable row level security;
+  create function realtime.topic() returns text language sql stable as $$
+    select nullif(current_setting('realtime.topic', true), '')
+  $$;
+  create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+  language plpgsql as $$
+  begin
+    insert into realtime.messages (payload, event, topic, private, extension) values (payload, event, topic, private, 'broadcast');
+  end $$;
+  grant usage on schema realtime to anon, authenticated, service_role;
+  grant select, insert on realtime.messages to authenticated;
   grant usage on schema auth, extensions to anon, authenticated, service_role;
   grant usage on schema public to anon, authenticated, service_role;
   -- Supabase's default privileges: everything in public is granted to the API roles explicitly,

@@ -27,6 +27,7 @@ export const qk = {
   // Outside the ['cardTable', id] prefix, which every move refreshes: these change once at most.
   cardWatch: (tableId: string) => ['cardWatch', tableId] as const,
   cardReplay: (tableId: string) => ['cardReplay', tableId] as const,
+  cardScreenshots: (tableId: string) => ['cardScreenshots', tableId] as const,
   cardReplayTable: (tableId: string) => ['cardReplay', tableId, 'table'] as const,
   cardRecent: (clubId: string) => ['club', clubId, 'cardTables', 'recent'] as const,
 

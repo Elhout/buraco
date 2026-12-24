@@ -43,5 +43,5 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: '1'
         run: |
-          deno check --no-config supabase/functions/push-dispatch/index.ts supabase/functions/game-cron/index.ts supabase/functions/delete-account/index.ts supabase/functions/manage-accounts/index.ts supabase/functions/card-table/index.ts
+          deno check --no-config supabase/functions/push-dispatch/index.ts supabase/functions/game-cron/index.ts supabase/functions/delete-account/index.ts supabase/functions/manage-accounts/index.ts supabase/functions/card-table/index.ts supabase/functions/ice-servers/index.ts
           deno lint --no-config supabase/functions

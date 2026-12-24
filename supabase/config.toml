@@ -435,3 +435,7 @@ verify_jwt = false
 [functions.manage-accounts]
 # Verifies the caller's JWT itself (auth.getUser); the permission check is assert_account_admin.
 verify_jwt = false
+
+[functions.ice-servers]
+# Verifies the caller itself: asks the database, as the caller, whether they are at the table.
+verify_jwt = false

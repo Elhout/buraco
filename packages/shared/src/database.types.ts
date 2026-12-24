@@ -75,6 +75,42 @@ export type Database = {
           },
         ]
       }
+      card_table_screenshots: {
+        Row: {
+          id: number
+          table_id: string
+          user_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          table_id: string
+          user_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: number
+          table_id?: string
+          user_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_table_screenshots_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "card_tables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_table_screenshots_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       card_table_seats: {
         Row: {
           table_id: string
@@ -1411,6 +1447,9 @@ export type Database = {
       can_read_tournament: { Args: { p_tournament_id: string }; Returns: boolean }
       cancel_game: { Args: { p_game_id: string }; Returns: undefined }
       card_replay_days: { Args: Record<PropertyKey, never>; Returns: string }
+      card_table_role: { Args: { p_table_id: string }; Returns: string }
+      card_voice_signal: { Args: { p_table_id: string; p_to: string; p_kind: string; p_data: Json }; Returns: undefined }
+      card_voice_topic_role: { Args: { p_topic: string }; Returns: string }
       change_pin: { Args: { p_old_pin: string; p_new_pin: string }; Returns: Json }
       check_my_pin: { Args: { p_pin: string }; Returns: Json }
       club_accounts: { Args: { p_club_id: string }; Returns: { user_id: string; display_name: string; role: Database['public']['Enums']['club_role']; username: string; can_manage: boolean }[] }
@@ -1446,6 +1485,7 @@ export type Database = {
       remove_member: { Args: { p_club_id: string; p_user_id: string }; Returns: undefined }
       remove_round_cut: { Args: { p_line_id: string }; Returns: undefined }
       replace_guest: { Args: { p_game_id: string; p_seat: number; p_user_id: string }; Returns: undefined }
+      report_card_screenshot: { Args: { p_table_id: string }; Returns: boolean }
       request_undo: { Args: { p_game_id: string }; Returns: undefined }
       reset_pin: { Args: { p_pin: string }; Returns: undefined }
       respond_invite: { Args: { p_game_id: string; p_accept: boolean; p_pin?: string }; Returns: Json }

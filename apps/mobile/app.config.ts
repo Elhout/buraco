@@ -9,6 +9,9 @@ const env = process.env
 // `||` not `??`: an empty EAS_PROJECT_ID= line in .env.local must not blank it out.
 const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || 'cc58fec2-67ee-4353-9b30-4998d3379c95'
 
+/** Shown when the phone asks for the microphone (iPhone); one text for both uses. */
+const MICROPHONE_USE = 'Buraco uses the microphone for voice chat at card tables and to record voice notes on games.'
+
 const BG_LIGHT = '#F3EFE7'
 const BG_DARK = '#0E1412'
 
@@ -18,9 +21,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // Must match the Expo project (EAS). Not shown to players; the app name is "Buraco".
   slug: 'elhout',
   owner: 'elhouts-team',
-  // 1.1.0: expo-audio (voice notes) is native code, so older APKs must not receive these updates
-  // (runtimeVersion follows this). Players install the new APK once.
-  version: '1.1.0',
+  // Native code changes bump this, so older APKs must not receive these updates (runtimeVersion
+  // follows it). Players install the new APK once.
+  // 1.1.0: expo-audio (voice notes).
+  // 1.2.0: react-native-webrtc (voice chat at card tables) and expo-screen-capture (screenshot notices).
+  version: '1.2.0',
   // Upright everywhere except card tables, which turn sideways (src/lib/orientation.ts).
   orientation: 'default',
   icon: './assets/images/icon.png',
@@ -42,6 +47,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
+    // The WebRTC plugin asks for these as well; table voice is sound only and draws over nothing.
+    blockedPermissions: ['android.permission.CAMERA', 'android.permission.SYSTEM_ALERT_WINDOW'],
   },
   web: { output: 'single', favicon: './assets/images/favicon.png' },
   plugins: [
@@ -59,7 +66,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['@sentry/react-native/expo', { organization: env.SENTRY_ORG, project: env.SENTRY_PROJECT, url: 'https://sentry.io/' }],
     'expo-font',
     'expo-updates',
-    ['expo-audio', { microphonePermission: 'Buraco uses the microphone to record voice notes on games.' }],
+    ['expo-audio', { microphonePermission: MICROPHONE_USE }],
+    // Voice chat at card tables (sound only: the camera is never used).
+    ['@config-plugins/react-native-webrtc', { microphonePermission: MICROPHONE_USE, cameraPermission: 'Buraco does not use the camera.' }],
   ],
   updates: { url: `https://u.expo.dev/${EAS_PROJECT_ID}` },
   runtimeVersion: { policy: 'appVersion' },
