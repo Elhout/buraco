@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type Suit, cardId, fullDeck, seededRandom } from './cards'
+import { type Suit, cardId, fullDeck, seededRandom, shuffle } from './cards'
 import { type HandState, type Move, type Seat, type TableMeld, CardMoveError, applyMove, cardsAccountedFor, deal, isClean } from './engine'
 import { applyMinimumRule, scoreHand } from './score'
 
@@ -63,6 +63,51 @@ describe('deal', () => {
   it('is random but repeatable from the seed', () => {
     expect(deal(seededRandom(1)).hands).toEqual(deal(seededRandom(1)).hands)
     expect(deal(seededRandom(1)).hands).not.toEqual(deal(seededRandom(2)).hands)
+  })
+
+  it('the shuffle is even: every order of three cards comes up as often as any other', () => {
+    const random = seededRandom(3)
+    const seen = new Map<string, number>()
+    for (let i = 0; i < 60_000; i++) {
+      const order = shuffle([0, 1, 2], random).join('')
+      seen.set(order, (seen.get(order) ?? 0) + 1)
+    }
+    expect(seen.size).toBe(6)
+    for (const n of seen.values()) expect(Math.abs(n - 10_000)).toBeLessThan(400)
+  })
+
+  it('is fair to every seat: over 40,000 deals no seat gets more 2s, more points or more ready pairs, whoever deals', () => {
+    const DEALS = 40_000
+    const random = seededRandom(11)
+    const twos = [0, 0, 0, 0]
+    const points = [0, 0, 0, 0]
+    const pairs = [0, 0, 0, 0]
+    // Where one given card (the 5♥) ends up: each seat, the mortos, the stock, turned up.
+    const lands = [0, 0, 0, 0, 0, 0, 0]
+    const card = c(5, 'H')
+    for (let i = 0; i < DEALS; i++) {
+      const s = deal(random, (i % 4) as Seat)
+      s.hands.forEach((hand, seat) => {
+        const ranks = hand.map((id) => (id % 13) + 1)
+        twos[seat]! += ranks.filter((r) => r === 2).length
+        points[seat]! += ranks.reduce((n, r) => n + (r === 1 ? 15 : r >= 3 && r <= 7 ? 5 : 10), 0)
+        pairs[seat]! += ranks.filter((r, at) => ranks.indexOf(r) < at).length
+        if (hand.includes(card)) lands[seat]!++
+      })
+      if (s.mortos.some((m) => m!.includes(card))) lands[4]!++
+      if (s.stock.includes(card)) lands[5]!++
+      if (s.discard.includes(card)) lands[6]!++
+    }
+    for (let seat = 0; seat < 4; seat++) {
+      // 8 of the 104 cards are 2s, and a card is worth 8.46 points on average: 11 cards each.
+      expect(twos[seat]! / DEALS).toBeCloseTo((11 * 8) / 104, 1)
+      expect(Math.abs(points[seat]! / DEALS - (11 * 880) / 104)).toBeLessThan(0.5)
+      expect(Math.abs(pairs[seat]! - pairs[0]!) / DEALS).toBeLessThan(0.05)
+      expect(Math.abs(lands[seat]! / DEALS - 11 / 104)).toBeLessThan(0.01)
+    }
+    expect(Math.abs(lands[4]! / DEALS - 22 / 104)).toBeLessThan(0.01)
+    expect(Math.abs(lands[5]! / DEALS - 37 / 104)).toBeLessThan(0.01)
+    expect(Math.abs(lands[6]! / DEALS - 1 / 104)).toBeLessThan(0.005)
   })
 })
 
