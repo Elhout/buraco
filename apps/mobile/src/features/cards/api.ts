@@ -185,7 +185,9 @@ export function useCardTable(tableId: string) {
       { table: 'card_table_seats', filter: `table_id=eq.${tableId}` },
       { table: 'card_hands', filter: `table_id=eq.${tableId}` },
     ],
-    [qk.cardTable(tableId), qk.cardHand(tableId)],
+    // The table's key covers the hand too (['cardTable', id] is the start of ['cardTable', id, 'hand']):
+    // naming both would fetch the hand twice for every move at the table.
+    [qk.cardTable(tableId)],
   )
   return { table, hand, realtime }
 }
@@ -231,8 +233,8 @@ export function useTableActions(tableId: string) {
     const outcome = await sendAction(tableId, action)
     await Promise.all([
       client.invalidateQueries({ queryKey: qk.cardWatch(tableId) }),
+      // Refreshes the hand as well: its key starts with the table's.
       client.invalidateQueries({ queryKey: qk.cardTable(tableId) }),
-      client.invalidateQueries({ queryKey: qk.cardHand(tableId) }),
     ])
     return outcome
   }
