@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons'
 import { cards } from '@buraco/shared'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { ActivityIndicator, I18nManager, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { goBackOr } from '@/features/auth/screens/BackButton'
 import { useClubMembers } from '@/features/clubs/members'
 import { useCurrentClub } from '@/features/clubs/ClubProvider'
 import { formatNumber } from '@/lib/format'
@@ -41,7 +42,8 @@ export function ReplayScreen() {
       frames={replay.data ?? []}
       loading={replay.isLoading}
       seatName={(seat) => nameOf(seats.find((s) => s.seat === seat)?.userId ?? null)}
-      onBack={() => router.back()}
+      // Opened straight from a link (or after a reload) there is nothing to go back to.
+      onBack={() => goBackOr('/cards')}
     />
   )
 }
