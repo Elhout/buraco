@@ -61,7 +61,13 @@ async function fetchScreenshots(tableId: string): Promise<ScreenshotNotice[]> {
  * arrived while the table was open, for a few seconds.
  */
 export function useScreenshotNotices(tableId: string, enabled: boolean): ScreenshotNotice | null {
-  const query = useQuery({ queryKey: qk.cardScreenshots(tableId), queryFn: () => fetchScreenshots(tableId), enabled })
+  const query = useQuery({
+    queryKey: qk.cardScreenshots(tableId),
+    queryFn: () => fetchScreenshots(tableId),
+    enabled,
+    // Asked afresh every time the table opens: see `rows` below.
+    refetchOnMount: 'always',
+  })
   useRealtimeInvalidate(
     `cardShots:${tableId}`,
     [{ table: 'card_table_screenshots', filter: `table_id=eq.${tableId}` }],
@@ -70,7 +76,9 @@ export function useScreenshotNotices(tableId: string, enabled: boolean): Screens
   )
   // Whatever was there when the table opened is old news; so is a notice once it has had its time.
   const [known, setKnown] = useState<number | null>(null)
-  const rows = query.data
+  // Only what the server says now counts as "already there": rows kept from an earlier visit (the
+  // saved cache) would turn every screenshot taken since into a notice the moment the table opens.
+  const rows = query.isFetchedAfterMount ? query.data : undefined
   if (rows && known === null) setKnown(rows.reduce((max, r) => Math.max(max, r.id), 0))
   const latest = rows && known !== null ? newestSince(rows, known) : null
   const latestId = latest?.id ?? null
