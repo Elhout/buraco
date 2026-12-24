@@ -311,8 +311,11 @@ export function CardTable({
       if (v) targets.anchors.set(key, v)
       else targets.anchors.delete(key)
     }
-  // Sideways the pile strip is wide but short: slightly smaller cards, all of them visible.
-  const pileDims = landscape ? { w: 50, h: 70 } : CARD_SIZE.pile
+  // Sideways the pile strip is wide but short: slightly smaller cards, all of them visible. On a
+  // short screen (most phones are 320 to 360 points high sideways) the stock and the pile shrink
+  // further, so the line under them (whose turn it is, why a card was refused) is not cut off.
+  const pileH = Math.max(46, Math.min(70, Math.floor((window.height - 236) / 2)))
+  const pileDims = landscape ? { w: Math.round((pileH * 5) / 7), h: pileH } : CARD_SIZE.pile
   // What moves and sounds for the move that just happened (every seat's, not only yours).
   const motion = useTableMotion({ view, hands: { [mySeat]: [...shownHand, ...planned] }, staged: planned, me: mySeat, watching })
   // The latest of what a flight needs to find its ends, for effects that run once per move.
@@ -1108,8 +1111,9 @@ const styles = StyleSheet.create({
   scoreBoxTeam: { color: ON_FELT, fontFamily: font.medium, fontSize: 11 },
   scoreBoxPoints: { color: ON_FELT, fontFamily: font.score, fontSize: 14 },
   sideSeat: { alignItems: 'center', gap: 4 },
-  topSeat: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sideName: { color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 84 },
+  // On a narrow phone the names give way (they are cut short), never the cards or the buttons beside them.
+  topSeat: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  sideName: { color: ON_FELT, fontFamily: font.medium, fontSize: 11, maxWidth: 84, flexShrink: 1 },
   backStack: { height: 34 },
   backInStack: { position: 'absolute', top: 0 },
   countBubble: {
