@@ -3,9 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <!-- viewport-fit=cover: the app draws under the notch and uses safe-area insets, like on phones. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- viewport-fit=cover: the app draws under the notch and uses safe-area insets, like on phones.
+         No zooming (like the phone app): a double tap or pinch never zooms the page. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
+    <script>
+      // iPhone Safari ignores user-scalable=no for pinches: stop its pinch gesture itself.
+      document.addEventListener('gesturestart', function (e) { e.preventDefault() }, { passive: false })
+    </script>
     <!-- Home-screen app (iPhone players install from Safari: Share → Add to Home Screen). -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
