@@ -25,6 +25,8 @@
         overflow: hidden;
         overscroll-behavior: none;
         -webkit-tap-highlight-color: transparent;
+        /* No double-tap zoom: a tap never waits to see whether a second one follows. */
+        touch-action: manipulation;
       }
       #root {
         display: flex;

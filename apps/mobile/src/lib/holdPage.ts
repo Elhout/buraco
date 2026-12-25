@@ -1,5 +1,8 @@
 import { Platform } from 'react-native'
 
+/** How far a finger may wander and still be a tap (points; about what Safari itself allows). */
+const TAP_SLOP = 10
+
 /** Whether an element, or one it sits in, scrolls in the direction the finger is moving. */
 function scrollsWith(target: EventTarget | null, dx: number, dy: number): boolean {
   for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
@@ -30,7 +33,12 @@ export function holdPage(): () => void {
   const onMove = (e: TouchEvent): void => {
     const t = e.touches[0]
     if (!t || e.touches.length > 1) return
-    if (!scrollsWith(e.target, t.clientX - start.x, t.clientY - start.y) && e.cancelable) e.preventDefault()
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    // A finger always wobbles a little during a tap. Mobile Safari drops the tap (no click, so the
+    // button never fires) when any touchmove of it is cancelled, so only a real drag is held.
+    if (Math.hypot(dx, dy) < TAP_SLOP) return
+    if (!scrollsWith(e.target, dx, dy) && e.cancelable) e.preventDefault()
   }
   document.addEventListener('touchstart', onStart, { passive: true })
   document.addEventListener('touchmove', onMove, { passive: false })
