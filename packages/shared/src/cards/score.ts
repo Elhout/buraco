@@ -6,6 +6,8 @@ export const CLEAN_BURACO_BONUS = 200
 export const DIRTY_BURACO_BONUS = 100
 export const CLOSING_BONUS = 100
 export const NO_MORTO_PENALTY = 100
+/** A team that ends a hand without a single buraco (clean or dirty) scores exactly this for the hand. */
+export const NO_BURACO_SCORE = -200
 
 export interface TeamHandScore {
   /** Points of every card in the team's combinations. */
@@ -16,6 +18,11 @@ export interface TeamHandScore {
   readonly noMorto: number
   /** Minus the points of cards left in the team's hands. */
   readonly inHand: number
+  /**
+   * True when the team made no buraco this hand: its hand is then worth NO_BURACO_SCORE, whatever
+   * its cards (the other lines are shown for reference only).
+   */
+  readonly noBuraco: boolean
   readonly total: number
 }
 
@@ -29,7 +36,9 @@ export function scoreHand(s: HandState): Readonly<Record<CardTeam, TeamHandScore
     const closing = s.end?.reason === 'closed' && s.end.team === team ? CLOSING_BONUS : 0
     const noMorto = s.mortoTaken[team] ? 0 : -NO_MORTO_PENALTY
     const inHand = 0 - points(s.hands.flatMap((h, seat) => (teamOfSeat(seat as 0 | 1 | 2 | 3) === team ? h : [])))
-    return { melded, buracoBonus, closing, noMorto, inHand, total: melded + buracoBonus + closing + noMorto + inHand }
+    const noBuraco = !melds.some(isBuraco)
+    const total = noBuraco ? NO_BURACO_SCORE : melded + buracoBonus + closing + noMorto + inHand
+    return { melded, buracoBonus, closing, noMorto, inHand, noBuraco, total }
   }
   return { A: score('A'), B: score('B') }
 }

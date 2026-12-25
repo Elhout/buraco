@@ -56,7 +56,7 @@ describe('bot-vs-bot simulation', () => {
       const score = scoreHand(final)
       for (const t of ['A', 'B'] as const) {
         const x = score[t]
-        expect(x.total).toBe(x.melded + x.buracoBonus + x.closing + x.noMorto + x.inHand)
+        expect(x.total).toBe(x.noBuraco ? -200 : x.melded + x.buracoBonus + x.closing + x.noMorto + x.inHand)
         if (final.mortoTaken[t]) mortos++
         if (x.buracoBonus > 0) buracos++
       }

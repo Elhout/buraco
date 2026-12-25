@@ -5,7 +5,7 @@ import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated'
 import { formatNumber, formatSigned } from '@/lib/format'
 import { font } from '@/theme/tokens'
 
-type Row = 'melded' | 'buracos' | 'closing' | 'noMorto' | 'inHand' | 'minimum'
+type Row = 'melded' | 'buracos' | 'closing' | 'noMorto' | 'inHand' | 'noBuraco' | 'minimum'
 
 /** After each hand: how each team scored, the new totals, and the winner once the game is decided. */
 export function HandResultSheet({
@@ -37,6 +37,8 @@ export function HandResultSheet({
     closing: (team) => r.score[team].closing,
     noMorto: (team) => r.score[team].noMorto,
     inHand: (team) => r.score[team].inHand,
+    // No buraco at all: the hand is worth exactly −200 and the lines above do not count (struck through).
+    noBuraco: (team) => (r.score[team].noBuraco ? cards.NO_BURACO_SCORE : 0),
     minimum: (team) => r.minimumPenalty[team],
   }
   const rows = (Object.keys(value) as Row[]).filter((row) => value[row]('A') !== 0 || value[row]('B') !== 0)
@@ -66,7 +68,13 @@ export function HandResultSheet({
             <View key={row} style={styles.row}>
               <Text style={styles.label}>{t(`result.${row}`)}</Text>
               {teams.map((team) => (
-                <Text key={team} style={[styles.cell, value[row](team) < 0 && styles.minus]}>
+                <Text
+                  key={team}
+                  style={[
+                    styles.cell,
+                    value[row](team) < 0 && styles.minus,
+                    r.score[team].noBuraco && row !== 'noBuraco' && row !== 'minimum' && styles.void,
+                  ]}>
                   {formatSigned(value[row](team))}
                 </Text>
               ))}
@@ -144,6 +152,7 @@ const styles = StyleSheet.create({
   head: { width: 84, textAlign: 'center', fontFamily: font.semibold, fontSize: 12 },
   cell: { width: 84, textAlign: 'center', color: ON, fontFamily: font.medium, fontSize: 13 },
   minus: { color: '#FFB4A9' },
+  void: { color: 'rgba(244,239,226,0.35)', textDecorationLine: 'line-through' },
   strong: { color: ON, fontFamily: font.semibold },
   total: { width: 84, textAlign: 'center', fontFamily: font.score, fontSize: 22 },
   rule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)', paddingTop: 6, marginTop: 2 },

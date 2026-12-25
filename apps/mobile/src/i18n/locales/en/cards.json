@@ -125,7 +125,8 @@
     "total": "Total",
     "nextHand": "Next hand",
     "playAgain": "Play again",
-    "seeTable": "Look at the table"
+    "seeTable": "Look at the table",
+    "noBuraco": "No buraco (hand = −200)"
   },
   "practiceSeats": {
     "0": "You",

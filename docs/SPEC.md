@@ -343,6 +343,7 @@ The club plays the "Professional" variant with Direct closing and the Makart opt
 - \+ 100 for closing
 - − 100 if the team never took a morto
 - − value of every card left in the team's hands whenever the hand ends (a closing by either team, including the closer's partner, or the stock running out)
+- **No buraco:** a team that ends the hand without a single buraco (clean or dirty) scores exactly −200 for that hand, instead of all the lines above (its table cards, morto and hand do not count). The summary shows those lines struck through.
 
 Each hand's two team scores become one round of the linked scoreboard game (no PIN, entered by the server). The game ends at the club target (2,000) with the usual "end game or keep playing" question. The exact-cut bonus does not exist online.
 

@@ -1,11 +1,10 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { font } from '@/theme/tokens'
 import { setSoundEnabled, useSoundEnabled } from './sounds'
-import { ON_FELT, ON_FELT_MUTED, type ZoneView } from './TableMelds'
+import { ON_FELT, ON_FELT_MUTED } from './TableMelds'
 import type { TableVoice } from './voice/useTableVoice'
 
 /**
@@ -22,18 +21,15 @@ export interface SoundAnchor {
 
 export function SoundButton({ voice, open, onPress }: { voice: TableVoice | null; open: boolean; onPress: (at: SoundAnchor) => void }) {
   const { t } = useTranslation('cards')
-  const ref = useRef<ZoneView | null>(null)
   const soundOn = useSoundEnabled()
   // The icon shows at a glance whether anything is off.
   const allOn = soundOn && (!voice || !voice.deaf)
   return (
     <Pressable
-      ref={(v) => {
-        ref.current = v
-      }}
-      onPress={() => {
-        if (ref.current) ref.current.measureInWindow((x, y, w, h) => onPress({ x, y, w, h }))
-        else onPress({ x: 0, y: 0, w: 0, h: 0 })
+      // Opens at once where the finger touched (no measuring first, which some browsers answer late).
+      onPress={(e) => {
+        const { pageX, pageY } = e.nativeEvent
+        onPress({ x: (pageX ?? 0) - 16, y: (pageY ?? 0) - 16, w: 32, h: 32 })
       }}
       hitSlop={8}
       accessibilityRole="button"

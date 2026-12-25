@@ -221,9 +221,25 @@ describe('morto and closing (Direct)', () => {
     expect(fails(closed, 1, { type: 'draw' })).toBe('hand_over')
     const score = scoreHand(closed)
     // A: 3..9♣ (5×5+2×10=45) + 7 8 9 10♥ (5+10+10+10=35) = 80, clean buraco 200, closing 100.
-    expect(score.A).toEqual({ melded: 80, buracoBonus: 200, closing: 100, noMorto: 0, inHand: 0, total: 380 })
-    // B: no combinations, never took a morto, 4♠ + 9♦ left in hand.
-    expect(score.B).toEqual({ melded: 0, buracoBonus: 0, closing: 0, noMorto: -100, inHand: -15, total: -115 })
+    expect(score.A).toEqual({ melded: 80, buracoBonus: 200, closing: 100, noMorto: 0, inHand: 0, noBuraco: false, total: 380 })
+    // B: no buraco at all, so the hand is worth exactly −200 (the other lines do not count).
+    expect(score.B).toEqual({ melded: 0, buracoBonus: 0, closing: 0, noMorto: -100, inHand: -15, noBuraco: true, total: -200 })
+  })
+
+  it('a team without a single buraco scores exactly −200, whatever is on the table or in its hands', () => {
+    const s = table({
+      hands: [[c(10, 'H')], [c(4, 'S'), c(9, 'D'), c(13, 'S')], [], []],
+      mortos: [null, null],
+      melds: [mine, buraco(2, 'A', [c(7, 'H'), c(8, 'H'), c(9, 'H')]), buraco(3, 'B', [c(10, 'S'), c(11, 'S'), c(12, 'S')])],
+      mortoTaken: { A: true, B: true },
+    })
+    const closed = applyMove(s, 0, { type: 'play', plays: [{ meld: 2, cards: [c(10, 'H')] }] })
+    const score = scoreHand(closed)
+    // B has cards on the table and its morto, but no buraco: −200 for the hand, nothing else.
+    expect(score.B.melded).toBe(30)
+    expect(score.B).toMatchObject({ noBuraco: true, total: -200 })
+    // A dirty buraco is enough to score normally.
+    expect(score.A.noBuraco).toBe(false)
   })
 })
 
